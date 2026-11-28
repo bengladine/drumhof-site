@@ -14,36 +14,40 @@
   body { margin: 0; background: var(--bg); color: var(--ink);
          font: 17px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   main { max-width: 600px; margin: 0 auto; padding: 16px 14px 64px; }
+  main.wide { max-width: 1000px; }
   @media (min-width: 900px) { main { max-width: 900px; padding: 28px 24px 64px; } }
   h1 { font-size: 1.5rem; margin: 0; }
   .top { display: flex; align-items: center; gap: 10px; margin: 6px 0 14px; }
-  .top .grow { flex: 1; }
+  .top .grow { flex: 1; min-width: 0; }
   .sub { color: var(--muted); margin: 0 0 14px; }
   .card { background: var(--card); border-radius: var(--radius); padding: 16px; margin-bottom: 12px;
           box-shadow: 0 1px 3px rgba(0,0,0,.06); }
   .label { font-size: .8rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
            color: var(--muted); margin: 24px 0 8px; }
+  .card > .label:first-child { margin-top: 0; }
   .kicker { font-size: .75rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--accent); }
-  .ttl { font-size: 1.25rem; font-weight: 800; line-height: 1.25; margin: 2px 0 0; }
+  .ttl { font-size: 1.35rem; font-weight: 800; line-height: 1.2; margin: 2px 0 0; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; }
   .chip { font-size: .85rem; padding: 3px 10px; border-radius: 999px; background: var(--bg); }
+  .card .chip { background: var(--bg); }
   .chip.pin { background: #fde6df; color: #a33b1c; font-weight: 700; }
-  .chip.ok { background: #dff3e7; color: #1f6e40; font-weight: 700; }
   .note { margin: 10px 0 0; padding: 8px 12px; border-left: 3px solid var(--accent); background: var(--bg); border-radius: 0 8px 8px 0; }
+  .celebrate { background: var(--ok); color: #fff; border-radius: 12px; padding: 12px 14px; font-weight: 700; margin-top: 12px; }
 
   button, .btn { font: inherit; font-weight: 700; border-radius: 12px; padding: 10px 14px; cursor: pointer;
                  border: 2px solid var(--ink); background: #fff; color: var(--ink); text-decoration: none;
                  display: inline-flex; align-items: center; gap: 6px; }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary, .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   button.on { background: var(--ink); color: #fff; }
   button.pin-on { background: var(--pin); border-color: var(--pin); color: #fff; }
-  button.small { padding: 6px 10px; font-size: .9rem; border-radius: 10px; }
+  .small { padding: 6px 10px !important; font-size: .9rem; border-radius: 10px !important; }
   button.ghost { border-color: transparent; background: transparent; }
   button:disabled { opacity: .4; }
-  .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
 
   pre.tab { margin: 10px 0 0; overflow-x: auto; font: 13.5px/1.35 ui-monospace, Menlo, Consolas, monospace;
             background: var(--bg); padding: 12px; border-radius: 10px; white-space: pre; }
+  .card pre.tab { background: var(--bg); }
   @media (min-width: 600px) { pre.tab { font-size: 15px; } }
 
   /* streak */
@@ -56,6 +60,18 @@
   .day.on { background: var(--ok); border-color: var(--ok); color: #fff; }
   .day.today { border-color: var(--ink); }
 
+  /* "Nu oefenen" rows */
+  a.prow { display: flex; align-items: center; gap: 12px; background: var(--card); border-radius: var(--radius);
+           padding: 14px 16px; margin-bottom: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.06); color: inherit; text-decoration: none; }
+  a.prow:active { transform: scale(.99); }
+  .prow .grow { flex: 1; min-width: 0; }
+  .prow .t { font-weight: 800; font-size: 1.1rem; }
+  .prow .p { color: var(--muted); font-size: .85rem; }
+  .prow .go { font-size: 1.4rem; color: var(--accent); font-weight: 800; }
+  .dots { display: inline-flex; gap: 4px; margin-left: 6px; vertical-align: middle; }
+  .dots i { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--ok); display: inline-block; }
+  .dots i.f { background: var(--ok); }
+
   /* tempo steps */
   .step { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); padding: 9px 0; }
   .step:first-of-type { border-top: 0; }
@@ -63,7 +79,7 @@
   .check { display: flex; align-items: center; gap: 10px; flex: 1; cursor: pointer; }
   .check input { width: 28px; height: 28px; accent-color: var(--ok); flex: 0 0 auto; }
 
-  /* songs */
+  /* items (songs / exercises) */
   details.song { background: var(--card); border-radius: var(--radius); margin-bottom: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
   details.song > summary { display: flex; align-items: center; gap: 12px; padding: 14px 16px; cursor: pointer; list-style: none; }
   details.song > summary::-webkit-details-marker { display: none; }
@@ -72,9 +88,19 @@
   .sum-right { margin-left: auto; text-align: right; font-size: .85rem; color: var(--muted); white-space: nowrap; }
   .sec { border-top: 1px solid var(--line); padding: 14px 0 4px; }
   .sec-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .sec-title { font-weight: 800; flex: 1; min-width: 120px; }
+  .sec-title { font-weight: 800; flex: 1; min-width: 110px; }
   .sec.pinned .sec-title { color: var(--pin); }
   .sec.done .sec-title { color: var(--ok); }
+
+  /* practice screen */
+  .back { padding: 8px 12px; }
+  .sizer { display: inline-flex; gap: 4px; }
+  .files canvas, .files img { display: block; width: 100%; border-radius: 8px; margin-top: 10px; background: #fff;
+                              box-shadow: 0 0 0 1px var(--line); }
+  .files.zoom { overflow-x: auto; }
+  .files.zoom canvas, .files.zoom img { width: 200%; max-width: none; }
+  .pg { color: var(--muted); font-size: .8rem; margin: 8px 0 0; }
+  .nextnav { display: flex; justify-content: space-between; gap: 8px; margin-top: 18px; }
 
   .video { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: #000; margin-top: 10px; }
   .video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
@@ -86,12 +112,17 @@
   .field { display: block; margin-bottom: 10px; font-size: .9rem; font-weight: 700; color: var(--muted); }
   .field input, .field textarea { display: block; width: 100%; margin-top: 4px; font: inherit; color: var(--ink); font-weight: 400;
            padding: 9px 10px; border: 2px solid var(--line); border-radius: 10px; background: #fff; }
-  .field textarea { font: 13px/1.35 ui-monospace, Menlo, Consolas, monospace; min-height: 260px; white-space: pre; }
+  .field textarea { font: 13px/1.35 ui-monospace, Menlo, Consolas, monospace; min-height: 220px; white-space: pre; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+  .seg { display: inline-flex; border: 2px solid var(--ink); border-radius: 12px; overflow: hidden; margin-bottom: 12px; }
+  .seg button { border: 0; border-radius: 0; }
+  .filelist { list-style: none; padding: 0; margin: 4px 0 8px; }
+  .filelist li { display: flex; align-items: center; gap: 8px; background: #fff; border-radius: 10px; padding: 6px 10px; margin-bottom: 6px; font-weight: 400; color: var(--ink); }
+  .filelist li span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .hint { color: var(--muted); font-size: .85rem; margin: 4px 0 10px; font-weight: 400; }
   .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--ink); color: #fff;
-           padding: 10px 16px; border-radius: 12px; z-index: 20; }
+           padding: 10px 16px; border-radius: 12px; z-index: 20; max-width: 90vw; }
   .empty { color: var(--muted); }
   .error { background: #fff; border-radius: var(--radius); padding: 20px; }
 </style>
@@ -130,14 +161,18 @@ const slug = s => (s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "
   .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "stuk";
 const secs = t => String(t || "").split(":").reduce((a, b) => a * 60 + (+b || 0), 0);
 const mmss = s => Math.floor(s / 60) + ":" + pad(s % 60);
-function toast(msg) {
+const rid = () => Math.random().toString(36).slice(2, 8);
+function toast(msg, ms) {
   const t = el("div", { class: "toast" }, msg);
-  document.body.append(t); setTimeout(() => t.remove(), 2200);
+  document.body.append(t); setTimeout(() => t.remove(), ms || 2200);
+  return t;
 }
 function ytId(url) {
   const m = String(url || "").match(/(?:v=|youtu\.be\/|shorts\/|embed\/|live\/)([\w-]{11})/);
   return m ? m[1] : null;
 }
+const prefs = (() => { try { return JSON.parse(localStorage.getItem("gitaar-prefs")) || {}; } catch (e) { return {}; } })();
+const savePrefs = () => { try { localStorage.setItem("gitaar-prefs", JSON.stringify(prefs)); } catch (e) {} };
 
 // ================= tab → parts =================
 // Ultimate Guitar tabs have headings like [Intro], [Verse 1], [Riff 2]. Every heading starts a part.
@@ -151,7 +186,7 @@ function parseSections(tab) {
   const lines = cleanTab(tab).split("\n");
   const out = [], seen = {};
   let cur = null;
-  const push = (title, line) => {
+  const push = title => {
     const base = slug(title);
     seen[base] = (seen[base] || 0) + 1;
     cur = { key: seen[base] > 1 ? base + "-" + seen[base] : base, title, lines: [] };
@@ -172,19 +207,55 @@ function parseSections(tab) {
     while (s.lines.length && !s.lines[s.lines.length - 1].trim()) s.lines.pop();
     s.text = s.lines.join("\n");
   });
-  // repeated choruses: when a later [Chorus] has no text of its own, show the first one's
+  // a repeated [Chorus] without text of its own shows the first one's
   out.forEach(s => {
-    if (!s.text) { const base = s.title.replace(/ \(\d+\)$/, ""); const twin = out.find(o => o !== s && o.title === base && o.text); if (twin) s.text = twin.text, s.same = true; }
+    if (!s.text) { const base = s.title.replace(/ \(\d+\)$/, ""); const twin = out.find(o => o !== s && o.title === base && o.text); if (twin) s.text = twin.text; }
   });
   return out;
 }
+// Parts of an item. Only a PDF/photo and no tab text? Then the whole thing is one part.
+function partsOf(item) {
+  const p = parseSections(item.tab);
+  if (!p.length && (item.files || []).length) {
+    return [{ key: "geheel", title: item.kind === "oefening" ? "Heel de oefening" : "Heel het liedje", text: "" }];
+  }
+  if (p.length === 1 && p[0].title === "Heel het liedje" && item.kind === "oefening") p[0].title = "Heel de oefening";
+  return p;
+}
+// "2-3, 5" → [2,3,5]
+function pageList(str, max) {
+  const out = [];
+  String(str || "").split(/[,;\s]+/).forEach(x => {
+    const m = x.match(/^(\d+)(?:-(\d+))?$/);
+    if (!m) return;
+    const a = +m[1], b = m[2] ? +m[2] : a;
+    for (let i = Math.min(a, b); i <= Math.max(a, b) && i <= max; i++) if (i >= 1 && !out.includes(i)) out.push(i);
+  });
+  return out.length ? out : Array.from({ length: max }, (_, i) => i + 1);
+}
 
 // ================= storage =================
-// Firebase: private/_gitaar (streak days) + private/_gitaar/songs/<id>.
+// Firebase: private/_gitaar (streak days), private/_gitaar/songs/<id>,
+// private/_gitaar/files/<id> {name, mime, size, chunks} + /chunks/<n> {d: base64 piece} (Firestore docs max 1 MB).
 // The existing rule "match /private/{document=**}" already allows only Ben's account.
-// ?demo keeps everything in this browser instead (for trying things out without signing in).
+// ?demo keeps everything in this browser instead (files in IndexedDB).
+const CHUNK = 900000;
 let store, user = null;
 
+function idb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open("gitaar-demo", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("files");
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+async function idbDo(mode, fn) {
+  const db = await idb();
+  return new Promise((res, rej) => {
+    const tx = db.transaction("files", mode), req = fn(tx.objectStore("files"));
+    tx.oncomplete = () => res(req && req.result); tx.onerror = () => rej(tx.error);
+  });
+}
 function demoStore() {
   const K = "gitaar-demo";
   const read = () => { try { return JSON.parse(localStorage.getItem(K)) || null; } catch (e) { return null; } };
@@ -196,7 +267,10 @@ function demoStore() {
     async saveSong(id, s) { d.songs[id] = Object.assign({}, d.songs[id], s); write(d); },
     async patchSection(id, key, sec) { const s = d.songs[id]; s.sections = s.sections || {}; s.sections[key] = sec; write(d); },
     async deleteSong(id) { delete d.songs[id]; write(d); },
-    async saveMeta(m) { d.meta = m; write(d); }
+    async saveMeta(m) { d.meta = m; write(d); },
+    async putFile(fid, meta, b64) { await idbDo("readwrite", s => s.put(Object.assign({ data: b64 }, meta), fid)); },
+    async getFile(fid) { return idbDo("readonly", s => s.get(fid)); },
+    async deleteFile(fid) { await idbDo("readwrite", s => s.delete(fid)); }
   };
 }
 async function firebaseStore() {
@@ -207,6 +281,8 @@ async function firebaseStore() {
   const auth = A.getAuth(fbApp), db = F.getFirestore(fbApp);
   const metaRef = F.doc(db, "private", "_gitaar");
   const songs = F.collection(db, "private", "_gitaar", "songs");
+  const fileRef = fid => F.doc(db, "private", "_gitaar", "files", fid);
+  const chunkCol = fid => F.collection(db, "private", "_gitaar", "files", fid, "chunks");
   return {
     auth, A,
     async load() {
@@ -216,8 +292,66 @@ async function firebaseStore() {
     async saveSong(id, s) { await F.setDoc(F.doc(songs, id), s, { merge: true }); },
     async patchSection(id, key, sec) { await F.updateDoc(F.doc(songs, id), { ["sections." + key]: sec, updated: Date.now() }); },
     async deleteSong(id) { await F.deleteDoc(F.doc(songs, id)); },
-    async saveMeta(m) { await F.setDoc(metaRef, m, { merge: true }); }
+    async saveMeta(m) { await F.setDoc(metaRef, m, { merge: true }); },
+    async putFile(fid, meta, b64, onProgress) {
+      const n = Math.ceil(b64.length / CHUNK);
+      for (let i = 0; i < n; i++) {
+        await F.setDoc(F.doc(chunkCol(fid), String(i)), { d: b64.slice(i * CHUNK, (i + 1) * CHUNK) });
+        onProgress && onProgress((i + 1) / n);
+      }
+      await F.setDoc(fileRef(fid), Object.assign({ chunks: n, at: Date.now() }, meta));   // last: only complete files count
+    },
+    async getFile(fid) {
+      const m = await F.getDoc(fileRef(fid));
+      if (!m.exists()) return null;
+      const cs = await F.getDocs(chunkCol(fid));
+      const parts = cs.docs.sort((a, b) => +a.id - +b.id).map(c => c.data().d);
+      return Object.assign({ data: parts.join("") }, m.data());
+    },
+    async deleteFile(fid) {
+      const cs = await F.getDocs(chunkCol(fid));
+      await Promise.all(cs.docs.map(c => F.deleteDoc(c.ref)));
+      await F.deleteDoc(fileRef(fid));
+    }
   };
+}
+
+// file <-> base64; photos are shrunk to max 1800 px JPEG first (a phone photo is often 4+ MB)
+const readB64 = blob => new Promise((res, rej) => {
+  const r = new FileReader();
+  r.onload = () => res(String(r.result).split(",")[1]); r.onerror = () => rej(r.error);
+  r.readAsDataURL(blob);
+});
+async function shrinkImage(file) {
+  const img = await createImageBitmap(file).catch(() => null);
+  if (!img) return file;
+  const scale = Math.min(1, 1800 / Math.max(img.width, img.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  return new Promise(res => c.toBlob(b => res(b || file), "image/jpeg", 0.85));
+}
+const fileCache = {};
+async function fileBytes(fid) {
+  if (!fileCache[fid]) fileCache[fid] = store.getFile(fid).then(f => {
+    if (!f) throw new Error("bestand niet gevonden");
+    const bin = atob(f.data), u = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    return { mime: f.mime, bytes: u };
+  });
+  try { return await fileCache[fid]; } catch (e) { delete fileCache[fid]; throw e; }
+}
+
+// ================= pdf.js (loaded on first use) =================
+let pdfjsP = null;
+function pdfjs() {
+  return pdfjsP = pdfjsP || new Promise((res, rej) => {
+    const s = document.createElement("script");
+    s.src = "lib/pdf.min.js";
+    s.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = "lib/pdf.worker.min.js"; res(window.pdfjsLib); };
+    s.onerror = () => { pdfjsP = null; rej(new Error("PDF-lezer laden mislukt")); };
+    document.head.append(s);
+  });
 }
 
 // ================= state =================
@@ -227,14 +361,14 @@ async function reload() {
   const r = await store.load();
   meta = Object.assign({ days: [] }, r.meta);
   songs = r.songs.sort((a, b) => (b.updated || 0) - (a.updated || 0));
-  render();
+  route();
 }
 const secState = (song, key) => (song.sections || {})[key] || {};
 async function setSec(song, key, patch, quiet) {
   const sec = Object.assign({}, secState(song, key), patch);
   song.sections = Object.assign({}, song.sections, { [key]: sec });
   song.updated = Date.now();
-  if (!quiet) render();
+  if (!quiet) route();
   try { await store.patchSection(song.id, key, sec); }
   catch (e) { toast("Opslaan mislukt: " + (e.code || e.message)); }
 }
@@ -242,6 +376,14 @@ function defaultTempos(song) {
   const b = +song.bpm;
   if (!b) return [60, 80, 100];
   return [...new Set([Math.round(b * .6 / 5) * 5, Math.round(b * .8 / 5) * 5, b])];
+}
+const temposOf = (song, key) => { const st = secState(song, key); return st.tempos && st.tempos.length ? st.tempos : defaultTempos(song); };
+const kicker = s => s.kind === "oefening" ? ["Oefening", s.artist].filter(Boolean).join(" · ") : (s.artist ? s.artist + " – " : "") + s.title;
+const practiceHref = (s, sec) => "#/oefen/" + encodeURIComponent(s.id) + "/" + encodeURIComponent(sec.key);
+function pinnedParts() {
+  const out = [];
+  songs.forEach(s => partsOf(s).forEach(sec => { if (secState(s, sec.key).pin) out.push([s, sec]); }));
+  return out;
 }
 
 // ================= metronome =================
@@ -269,10 +411,20 @@ function stopMetronome() {
   const f = metro.onStop; metro = null; f && f();
 }
 
+// keep the phone screen on while practising
+let wake = null;
+async function keepAwake(on) {
+  try {
+    if (on && !wake && navigator.wakeLock) { wake = await navigator.wakeLock.request("screen"); wake.addEventListener("release", () => { wake = null; }); }
+    if (!on && wake) { await wake.release(); wake = null; }
+  } catch (e) {}
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && current.screen === "oefen") keepAwake(true); });
+
 // ================= video =================
-function videoBlock(song, startAt, label) {
-  const id = ytId(song.video);
+function videoBlock(song, startAt, label, autoOpen) {
   if (!song.video) return null;
+  const id = ytId(song.video);
   const box = el("div");
   const start = secs(startAt);
   const text = (label || "Video") + (start ? " vanaf " + mmss(start) : "");
@@ -287,26 +439,107 @@ function videoBlock(song, startAt, label) {
   return [btn, box];
 }
 
-// ================= practice card (a pinned part) =================
-function practiceCard(song, sec) {
-  const st = secState(song, sec.key);
-  const tempos = st.tempos && st.tempos.length ? st.tempos : defaultTempos(song);
-  const ticks = st.ticks || [];
-  const card = el("section", { class: "card" });
-  const chips = [song.tuning, song.capo ? "Capo " + song.capo : null].filter(Boolean);
-  const steps = el("div", { style: "margin-top:12px" });
-  const vid = videoBlock(song, st.start, "Video");
+// ================= files (PDF / photo) =================
+function filesBlock(song, pages) {
+  const files = song.files || [];
+  if (!files.length) return null;
+  const wrap = el("div", { class: "files" + (prefs.zoom ? " zoom" : "") });
+  const zoomBtn = el("button", { class: "small" + (prefs.zoom ? " on" : ""), onclick: () => {
+    prefs.zoom = !prefs.zoom; savePrefs();
+    wrap.classList.toggle("zoom", prefs.zoom); zoomBtn.classList.toggle("on", prefs.zoom);
+    wrap.querySelectorAll("canvas[data-page]").forEach(c => c.dispatchEvent(new Event("rerender")));
+  } }, "🔍 Groter");
+  const body = el("div");
+  wrap.append(body);
+  files.forEach(f => {
+    const slot = el("div", null, el("p", { class: "pg" }, "📄 " + f.name + " – laden…"));
+    body.append(slot);
+    showFile(f, slot, pages).catch(e => { slot.textContent = ""; slot.append(el("p", { class: "pg" }, "⚠️ " + f.name + ": " + e.message)); });
+  });
+  return el("section", { class: "card" },
+    el("div", { class: "row", style: "margin:0;justify-content:space-between" },
+      el("span", { class: "label", style: "margin:0" }, files.some(f => f.mime === "application/pdf") ? "Blad / PDF" : "Blad"), zoomBtn),
+    wrap);
+}
+async function showFile(f, slot, pages) {
+  const { mime, bytes } = await fileBytes(f.id);
+  slot.textContent = "";
+  if (mime !== "application/pdf") {
+    slot.append(el("img", { src: URL.createObjectURL(new Blob([bytes], { type: mime })), alt: f.name }));
+    return;
+  }
+  const lib = await pdfjs();
+  const doc = await lib.getDocument({ data: bytes.slice() }).promise;
+  const list = pageList(pages, doc.numPages);
+  for (const n of list) {
+    const page = await doc.getPage(n);
+    const c = el("canvas", { "data-page": n });
+    const draw = async () => {
+      const cssW = (slot.clientWidth || 600) * (prefs.zoom ? 2 : 1);
+      const base = page.getViewport({ scale: 1 });
+      const vp = page.getViewport({ scale: cssW / base.width * Math.min(window.devicePixelRatio || 1, 2) });
+      c.width = vp.width; c.height = vp.height;
+      await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
+    };
+    c.addEventListener("rerender", draw);
+    if (doc.numPages > 1) slot.append(el("p", { class: "pg" }, f.name + " · pagina " + n + " van " + doc.numPages));
+    slot.append(c);
+    await draw();
+  }
+}
 
+// ================= practice screen (one part) =================
+function practiceScreen(song, sec) {
+  const st = secState(song, sec.key);
+  const tempos = temposOf(song, sec.key);
+  const ticks = st.ticks || [];
+  const chips = [song.tuning, song.capo ? "Capo " + song.capo : null].filter(Boolean);
+  const pins = pinnedParts();
+  const idx = pins.findIndex(([s, x]) => s.id === song.id && x.key === sec.key);
+  app.className = "wide";
+
+  const head = el("div", { class: "top" },
+    el("button", { class: "back small", onclick: goBack }, "← Terug"),
+    el("div", { class: "grow" }, el("div", { class: "kicker" }, kicker(song)), el("div", { class: "ttl" }, sec.title)));
+
+  const intro = el("section", { class: "card" });
+  put(intro,
+    chips.length ? el("div", { class: "chips", style: "margin:0" }, chips.map(c => el("span", { class: "chip" }, c))) : null,
+    st.note ? el("p", { class: "note" }, st.note) : null,
+    song.notes && !st.note ? el("p", { class: "note" }, song.notes) : null,
+    st.done ? el("div", { class: "celebrate" }, "🎉 Dit stuk kan je!") : null,
+    el("div", { class: "row" },
+      el("button", { class: "small" + (st.pin ? " pin-on" : ""), onclick: () => setSec(song, sec.key, { pin: !st.pin }) },
+        st.pin ? "📌 Aan het oefenen" : "📌 Oefenen"),
+      st.done
+        ? el("button", { class: "small", onclick: () => setSec(song, sec.key, { done: false }) }, "↺ Toch nog oefenen")
+        : el("button", { class: "small primary", onclick: () => setSec(song, sec.key, { done: true, pin: false }) }, "✓ Kan ik"),
+      el("button", { class: "small", onclick: () => partSettings(song, sec) }, "⚙︎ Instellen")));
+  if (!intro.childNodes.length) intro.remove();
+
+  // tab text, with a size switch (remembered on this device)
+  let tabCard = null;
+  if (sec.text) {
+    const pre = el("pre", { class: "tab", style: "font-size:" + (prefs.font || 15) + "px" }, sec.text);
+    const size = d => { prefs.font = Math.max(10, Math.min(26, (prefs.font || 15) + d)); savePrefs(); pre.style.fontSize = prefs.font + "px"; };
+    tabCard = el("section", { class: "card" },
+      el("div", { class: "row", style: "margin:0;justify-content:space-between" },
+        el("span", { class: "label", style: "margin:0" }, "Tab"),
+        el("span", { class: "sizer" }, el("button", { class: "small", onclick: () => size(-1) }, "A−"), el("button", { class: "small", onclick: () => size(1) }, "A+"))),
+      pre);
+  }
+
+  // tempo ladder
+  const steps = el("section", { class: "card" }, el("p", { class: "label" }, "Tempo-trap · 🥁 = metronoom"));
   tempos.forEach(t => {
     const box = el("input", { type: "checkbox", checked: ticks.includes(t) });
-    const txt = el("span", null, (ticks.includes(t) ? "Lukt op " + t + " ✓" : "Lukt op " + t));
+    const txt = el("span", null, ticks.includes(t) ? "Lukt op " + t + " ✓" : "Lukt op " + t);
     box.onchange = () => {
       const cur = (secState(song, sec.key).ticks || []).filter(x => x !== t);
       if (box.checked) cur.push(t);
       txt.textContent = box.checked ? "Lukt op " + t + " ✓" : "Lukt op " + t;
-      const all = tempos.every(x => cur.includes(x));
-      setSec(song, sec.key, { ticks: cur }, !all);
-      if (all) toast("🎉 Alle tempo's gelukt! Tik op ‘Kan ik’ als het erin zit.");
+      setSec(song, sec.key, { ticks: cur }, true);
+      if (tempos.every(x => cur.includes(x)) && !secState(song, sec.key).done) toast("🎉 Alle tempo's gelukt! Tik op ‘✓ Kan ik’ als het erin zit.", 3500);
     };
     const btn = el("button", { onclick: () => {
       if (metro && metro.bpm === t) return stopMetronome();
@@ -316,25 +549,29 @@ function practiceCard(song, sec) {
     steps.append(el("div", { class: "step" }, btn, el("label", { class: "check" }, box, txt)));
   });
 
-  put(card,
-    el("div", { class: "kicker" }, (song.artist ? song.artist + " – " : "") + song.title),
-    el("p", { class: "ttl" }, sec.title),
-    chips.length ? el("div", { class: "chips" }, chips.map(c => el("span", { class: "chip" }, c))) : null,
-    st.note ? el("p", { class: "note" }, st.note) : null,
-    sec.text ? el("pre", { class: "tab" }, sec.text) : null,
-    steps,
-    el("div", { class: "row" },
-      vid,
-      el("button", { class: "small primary", onclick: () => setSec(song, sec.key, { done: true, pin: false }) }, "✓ Kan ik"),
-      el("button", { class: "small", onclick: () => partSettings(song, sec) }, "⚙︎ Tempo / start"),
-      el("button", { class: "small ghost", onclick: () => setSec(song, sec.key, { pin: false }) }, "Losmaken")));
-  return card;
+  const vid = videoBlock(song, st.start, "Video");
+  const videoCard = vid ? el("section", { class: "card" }, el("p", { class: "label" }, "Video"), vid) : null;
+
+  const nav = pins.length > 1 && idx >= 0 ? el("div", { class: "nextnav" },
+    idx > 0 ? el("a", { class: "btn small", href: practiceHref(...pins[idx - 1]), onclick: replaceNav }, "← " + pins[idx - 1][1].title) : el("span"),
+    idx < pins.length - 1 ? el("a", { class: "btn small", href: practiceHref(...pins[idx + 1]), onclick: replaceNav }, pins[idx + 1][1].title + " →") : el("span")) : null;
+
+  put(app, head, intro, tabCard, filesBlock(song, st.pages), steps, videoCard, nav);
+  keepAwake(true);
+}
+// prev/next replaces the current history entry, so "back" still goes straight to the list
+function replaceNav(e) {
+  if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;   // new tab: let the browser do it
+  e.preventDefault();
+  history.replaceState(history.state, "", e.currentTarget.getAttribute("href"));
+  route();
 }
 
-// ================= song (all parts) =================
+// ================= list screen =================
 function songView(song) {
   const body = el("div", { class: "song-body" });
-  const chips = [song.tuning, song.capo ? "Capo " + song.capo : null, song.bpm ? song.bpm + " bpm" : null].filter(Boolean);
+  const chips = [song.tuning, song.capo ? "Capo " + song.capo : null, song.bpm ? song.bpm + " bpm" : null,
+                 (song.files || []).length ? "📄 " + song.files.length : null].filter(Boolean);
   put(body,
     chips.length ? el("div", { class: "chips", style: "margin:0" }, chips.map(c => el("span", { class: "chip" }, c))) : null,
     song.notes ? el("p", { class: "note" }, song.notes) : null,
@@ -343,24 +580,21 @@ function songView(song) {
       videoBlock(song, 0, "Video"),
       el("button", { class: "small", onclick: () => songForm(song) }, "✏️ Bewerken")));
 
-  const secs_ = parseSections(song.tab);
-  if (!secs_.length) body.append(el("p", { class: "empty" }, "Nog geen tab. Tik op ✏️ Bewerken en plak hem erin."));
-  secs_.forEach(sec => {
+  const parts = partsOf(song);
+  if (!parts.length) body.append(el("p", { class: "empty" }, "Nog geen tab of blad. Tik op ✏️ Bewerken om er een toe te voegen."));
+  parts.forEach(sec => {
     const st = secState(song, sec.key);
-    body.append(el("div", { class: "sec" + (st.pin ? " pinned" : "") + (st.done ? " done" : "") },
+    body.append(put(el("div", { class: "sec" + (st.pin ? " pinned" : "") + (st.done ? " done" : "") }),
       el("div", { class: "sec-head" },
         el("span", { class: "sec-title" }, sec.title, st.done ? " ✓" : ""),
-        el("button", { class: "small" + (st.pin ? " pin-on" : ""),
-          onclick: () => setSec(song, sec.key, { pin: !st.pin, done: st.pin ? st.done : false }) },
-          st.pin ? "📌 Aan het oefenen" : "📌 Oefenen"),
-        st.done ? el("button", { class: "small ghost", title: "Niet meer als gekend markeren",
-          onclick: () => setSec(song, sec.key, { done: false }) }, "↺") : null),
-      sec.text ? el("pre", { class: "tab" }, sec.text) : el("p", { class: "hint" }, "(leeg)")));
+        el("button", { class: "small" + (st.pin ? " pin-on" : ""), title: st.pin ? "Uit ‘Nu oefenen’ halen" : "Bij ‘Nu oefenen’ zetten",
+          onclick: () => setSec(song, sec.key, { pin: !st.pin, done: st.pin ? st.done : false }) }, st.pin ? "📌" : "📌 Vastzetten"),
+        el("a", { class: "btn small primary", href: practiceHref(song, sec) }, "▶ Oefen")),
+      sec.text ? el("pre", { class: "tab" }, sec.text) : null));
   });
   return body;
 }
 
-// ================= page =================
 function streakCard() {
   const days = new Set(meta.days || []);
   let d = days.has(todayKey) ? today : addDays(today, -1), n = 0;
@@ -373,7 +607,7 @@ function streakCard() {
       disabled: day > today, onclick: async () => {
         const list = (meta.days || []).filter(x => x !== key);
         if (!on) list.push(key);
-        meta.days = list.filter(x => x >= ymd(addDays(today, -400))); render();
+        meta.days = list.filter(x => x >= ymd(addDays(today, -400))); route();
         try { await store.saveMeta({ days: meta.days }); } catch (e) { toast("Opslaan mislukt"); }
       } }, nm, el("b", null, on ? "✓" : String(day.getDate()))));
   });
@@ -382,48 +616,102 @@ function streakCard() {
       el("span", null, n === 1 ? "dag op rij geoefend" : "dagen op rij geoefend")), week);
 }
 
-function render() {
-  stopMetronome();
-  app.textContent = "";
-  app.append(el("div", { class: "top" },
+function itemRow(s) {
+  const parts = partsOf(s);
+  const done = parts.filter(p => secState(s, p.key).done).length;
+  const pins = parts.filter(p => secState(s, p.key).pin).length;
+  const d = el("details", { class: "song", open: openSongs.has(s.id) },
+    el("summary", null,
+      el("span", { class: "mark" }, done && done === parts.length ? "✓" : s.kind === "oefening" ? "•" : "♪"),
+      el("span", null, el("div", { class: "kicker" }, s.kind === "oefening" ? (s.artist || "") : (s.artist || "")),
+        el("div", { style: "font-weight:700" }, s.title)),
+      el("span", { class: "sum-right" }, pins ? el("div", { class: "chip pin" }, "📌 " + pins) : null,
+        parts.length > 1 ? el("div", null, done + "/" + parts.length + " kan ik") : null)));
+  let built = false;
+  d.addEventListener("toggle", () => {
+    if (d.open) { openSongs.add(s.id); if (!built) { d.append(songView(s)); built = true; } }
+    else openSongs.delete(s.id);
+  });
+  if (d.open) { d.append(songView(s)); built = true; }
+  return d;
+}
+
+function listScreen() {
+  app.className = "";
+  put(app, el("div", { class: "top" },
     el("h1", { class: "grow" }, "🎸 Gitaar"),
-    el("button", { class: "primary", onclick: () => songForm(null) }, "+ Liedje")));
+    el("button", { class: "primary", onclick: () => songForm(null) }, "+ Toevoegen")));
   if (DEMO) app.append(el("p", { class: "sub" }, "Demo: alles blijft in deze browser."));
   app.append(streakCard());
 
-  // pinned parts, in song order
-  const pinned = [];
-  songs.forEach(s => parseSections(s.tab).forEach(sec => { if (secState(s, sec.key).pin) pinned.push([s, sec]); }));
-  app.append(el("p", { class: "label" }, "Nu oefenen" + (pinned.length ? " · " + pinned.length : "")));
-  if (!pinned.length) app.append(el("p", { class: "empty" },
-    songs.length ? "Open een liedje en tik op 📌 Oefenen bij het stuk dat je wil leren." : "Voeg een liedje toe met + Liedje."));
-  pinned.forEach(([s, sec]) => app.append(practiceCard(s, sec)));
-
-  if (songs.length) app.append(el("p", { class: "label" }, "Liedjes"));
-  songs.forEach(s => {
-    const parts = parseSections(s.tab);
-    const done = parts.filter(p => secState(s, p.key).done).length;
-    const pins = parts.filter(p => secState(s, p.key).pin).length;
-    const d = el("details", { class: "song", open: openSongs.has(s.id) },
-      el("summary", null,
-        el("span", { class: "mark" }, done && done === parts.length ? "✓" : "♪"),
-        el("span", null, el("div", { class: "kicker" }, s.artist || ""), el("div", { style: "font-weight:700" }, s.title)),
-        el("span", { class: "sum-right" }, pins ? el("div", { class: "chip pin" }, "📌 " + pins) : null,
-          parts.length ? el("div", null, done + "/" + parts.length + " kan ik") : null)));
-    let built = false;
-    d.addEventListener("toggle", () => {
-      if (d.open) { openSongs.add(s.id); if (!built) { d.append(songView(s)); built = true; } }
-      else openSongs.delete(s.id);
-    });
-    if (d.open) { d.append(songView(s)); built = true; }
-    app.append(d);
+  const pins = pinnedParts();
+  app.append(el("p", { class: "label" }, "Nu oefenen" + (pins.length ? " · " + pins.length : "")));
+  if (!pins.length) app.append(el("p", { class: "empty" },
+    songs.length ? "Open een liedje of oefening hieronder en tik op 📌 Vastzetten bij wat je wil leren." : "Voeg een liedje of oefening toe met + Toevoegen."));
+  pins.forEach(([s, sec]) => {
+    const tempos = temposOf(s, sec.key), ticks = secState(s, sec.key).ticks || [];
+    app.append(el("a", { class: "prow", href: practiceHref(s, sec) },
+      el("span", { class: "grow" },
+        el("div", { class: "kicker" }, kicker(s)),
+        el("div", { class: "t" }, sec.title),
+        el("div", { class: "p" }, tempos.join(" · ") + " bpm",
+          el("span", { class: "dots" }, tempos.map(t => el("i", { class: ticks.includes(t) ? "f" : "" }))))),
+      el("span", { class: "go" }, "›")));
   });
+
+  const songsL = songs.filter(s => s.kind !== "oefening"), exL = songs.filter(s => s.kind === "oefening");
+  if (songsL.length) { app.append(el("p", { class: "label" }, "Liedjes")); songsL.forEach(s => app.append(itemRow(s))); }
+  if (exL.length) { app.append(el("p", { class: "label" }, "Oefeningen")); exL.forEach(s => app.append(itemRow(s))); }
+}
+
+// ================= routing =================
+// #/ = list, #/oefen/<id>/<part> = practice screen. Phone/browser back goes back to the list,
+// and a long-press / ctrl-click on a part opens it in a new tab.
+let current = { screen: null };
+const listScroll = { y: 0 };
+function goBack() {
+  if (history.state && history.state.fromList) history.back();
+  else location.hash = "#/";
+}
+window.addEventListener("hashchange", () => route());
+document.addEventListener("click", e => {
+  // remember that this practice screen was opened from the list, so ← Terug can use history.back()
+  const a = e.target.closest && e.target.closest('a[href^="#/oefen/"]');
+  if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+  if (e.defaultPrevented) return;
+  e.preventDefault();
+  listScroll.y = window.scrollY;
+  history.pushState({ fromList: true }, "", a.getAttribute("href"));
+  route();
+});
+function route() {
+  if (!songs) return;
+  const m = location.hash.match(/^#\/oefen\/([^/]+)\/([^/]+)$/);
+  const prev = current.screen;
+  stopMetronome();
+  app.textContent = "";
+  if (m) {
+    const s = songs.find(x => x.id === decodeURIComponent(m[1]));
+    const sec = s && partsOf(s).find(x => x.key === decodeURIComponent(m[2]));
+    if (s && sec) {
+      if (prev !== "oefen" || current.id !== s.id + "/" + sec.key) window.scrollTo(0, 0);
+      current = { screen: "oefen", id: s.id + "/" + sec.key };
+      document.title = sec.title + " – " + s.title;
+      return practiceScreen(s, sec);
+    }
+    app.append(el("p", { class: "error" }, "Dit stuk bestaat niet meer. ", el("a", { href: "#/" }, "Naar de lijst")));
+    return;
+  }
+  keepAwake(false);
+  document.title = "Gitaar oefenen";
+  current = { screen: "list" };
+  listScreen();
+  if (prev === "oefen") window.scrollTo(0, listScroll.y);
 }
 
 // ================= forms =================
 function overlay(title, ...content) {
-  const ov = el("div", { class: "overlay", onclick: e => { if (e.target === ov) ov.remove(); } },
-    el("div", { class: "sheet" }, el("h2", null, title), ...content));
+  const ov = el("div", { class: "overlay" }, put(el("div", { class: "sheet" }, el("h2", null, title)), content));
   document.body.append(ov);
   return ov;
 }
@@ -431,8 +719,9 @@ const field = (label, input, hint) => el("label", { class: "field" }, label, inp
 
 function songForm(song) {
   const s = song || {};
+  let kind = s.kind || "liedje";
   const f = {
-    artist: el("input", { value: s.artist || "", placeholder: "Foo Fighters" }),
+    artist: el("input", { value: s.artist || "" }),
     title: el("input", { value: s.title || "", placeholder: "Titel" }),
     tuning: el("input", { value: s.tuning || "", placeholder: "Standaard, Drop D…" }),
     capo: el("input", { value: s.capo || "", inputmode: "numeric", placeholder: "0" }),
@@ -443,69 +732,139 @@ function songForm(song) {
     tab: el("textarea", { spellcheck: "false", placeholder: "[Intro]\ne|-----------------|\nB|-----------------|\n…\n\n[Riff 1]\n…" })
   };
   f.tab.value = s.tab || "";
+
+  // files: keep existing, add new, remove
+  let files = (s.files || []).slice();
+  const added = [], removed = [];
+  const flist = el("ul", { class: "filelist" });
+  const drawFiles = () => {
+    flist.textContent = "";
+    files.concat(added).forEach(x => flist.append(el("li", null,
+      el("span", null, (x.mime === "application/pdf" ? "📄 " : "🖼 ") + x.name + " · " + Math.max(1, Math.round(x.size / 1024)) + " kB"),
+      el("button", { class: "small ghost", onclick: e => {
+        e.preventDefault();
+        if (added.includes(x)) added.splice(added.indexOf(x), 1);
+        else { files = files.filter(y => y !== x); removed.push(x); }
+        drawFiles(); showParts();
+      } }, "✕"))));
+  };
+  const picker = el("input", { type: "file", accept: "application/pdf,image/*", multiple: true, style: "display:none" });
+  picker.onchange = async () => {
+    for (const file of picker.files) {
+      const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+      if (!isPdf && !/^image\//.test(file.type)) { toast(file.name + ": alleen PDF of foto"); continue; }
+      const blob = isPdf ? file : await shrinkImage(file);
+      if (blob.size > 15 * 1024 * 1024) { toast(file.name + " is te groot (max 15 MB)"); continue; }
+      added.push({ id: rid() + rid(), name: file.name, mime: isPdf ? "application/pdf" : (blob.type || file.type), size: blob.size, blob });
+    }
+    picker.value = ""; drawFiles(); showParts();
+  };
+  drawFiles();
+
   const found = el("p", { class: "hint" });
   const showParts = () => {
-    const p = parseSections(f.tab.value);
-    found.textContent = p.length ? "Stukken gevonden: " + p.map(x => x.title).join(" · ") : "Nog geen tab geplakt.";
+    const p = partsOf({ tab: f.tab.value, kind, files: files.concat(added) });
+    found.textContent = p.length ? "Stukken: " + p.map(x => x.title).join(" · ") : "Nog geen tab of bestand.";
   };
-  f.tab.addEventListener("input", showParts); showParts();
+  f.tab.addEventListener("input", showParts);
 
+  const lblArtist = el("span"), segL = el("button", { type: "button" }, "🎵 Liedje"), segO = el("button", { type: "button" }, "📝 Oefening");
+  const setKind = k => {
+    kind = k;
+    segL.classList.toggle("on", k === "liedje"); segO.classList.toggle("on", k === "oefening");
+    lblArtist.textContent = k === "oefening" ? "Leraar / bron" : "Artiest";
+    f.artist.placeholder = k === "oefening" ? "bv. Justin Guitar, les van Tom" : "Foo Fighters";
+    f.title.placeholder = k === "oefening" ? "bv. Pentatonische ladder in A" : "Titel";
+    showParts();
+  };
+  segL.onclick = () => setKind("liedje"); segO.onclick = () => setKind("oefening");
+
+  const saveBtn = el("button", { class: "primary" }, "Opslaan");
   const save = async () => {
-    if (!f.title.value.trim()) { f.title.focus(); return toast("Geef het liedje een titel"); }
-    const data = {
-      artist: f.artist.value.trim(), title: f.title.value.trim(), tuning: f.tuning.value.trim(),
-      capo: +f.capo.value || 0, bpm: +f.bpm.value || null, ug: f.ug.value.trim(), video: f.video.value.trim(),
-      notes: f.notes.value.trim(), tab: cleanTab(f.tab.value), updated: Date.now()
-    };
-    const id = s.id || slug(data.artist + "-" + data.title).slice(0, 40) + "-" + Math.random().toString(36).slice(2, 6);
-    if (!s.id) data.created = Date.now(), data.sections = {};
+    if (!f.title.value.trim()) { f.title.focus(); return toast("Geef het een titel"); }
+    saveBtn.disabled = true;
+    const id = s.id || slug(f.artist.value + "-" + f.title.value).slice(0, 40) + "-" + rid().slice(0, 4);
     try {
+      for (let i = 0; i < added.length; i++) {
+        const x = added[i];
+        saveBtn.textContent = "Uploaden " + (i + 1) + "/" + added.length + "…";
+        await store.putFile(x.id, { name: x.name, mime: x.mime, size: x.size, item: id }, await readB64(x.blob),
+          p => { saveBtn.textContent = "Uploaden " + (i + 1) + "/" + added.length + " · " + Math.round(p * 100) + "%"; });
+        files.push({ id: x.id, name: x.name, mime: x.mime, size: x.size });
+      }
+      added.length = 0;
+      saveBtn.textContent = "Opslaan…";
+      const data = {
+        kind, artist: f.artist.value.trim(), title: f.title.value.trim(), tuning: f.tuning.value.trim(),
+        capo: +f.capo.value || 0, bpm: +f.bpm.value || null, ug: f.ug.value.trim(), video: f.video.value.trim(),
+        notes: f.notes.value.trim(), tab: cleanTab(f.tab.value), files, updated: Date.now()
+      };
+      if (!s.id) data.created = Date.now(), data.sections = {};
       await store.saveSong(id, data);
+      for (const x of removed) { delete fileCache[x.id]; await store.deleteFile(x.id).catch(e => console.warn(e)); }
       openSongs.add(id); ov.remove(); await reload(); toast("Opgeslagen");
-    } catch (e) { toast("Opslaan mislukt: " + (e.code || e.message)); }
+    } catch (e) {
+      saveBtn.disabled = false; saveBtn.textContent = "Opslaan";
+      toast("Opslaan mislukt: " + (e.code || e.message), 4000);
+    }
   };
+  saveBtn.onclick = save;
   const del = async () => {
-    if (!confirm("‘" + s.title + "’ verwijderen? Ook je vinkjes bij dit liedje zijn dan weg.")) return;
-    try { await store.deleteSong(s.id); ov.remove(); await reload(); toast("Verwijderd"); }
-    catch (e) { toast("Verwijderen mislukt: " + (e.code || e.message)); }
+    if (!confirm("‘" + s.title + "’ verwijderen? Ook je vinkjes en bestanden hierbij zijn dan weg.")) return;
+    try {
+      for (const x of s.files || []) await store.deleteFile(x.id).catch(e => console.warn(e));
+      await store.deleteSong(s.id); ov.remove();
+      if (location.hash.startsWith("#/oefen/")) location.hash = "#/";
+      await reload(); toast("Verwijderd");
+    } catch (e) { toast("Verwijderen mislukt: " + (e.code || e.message)); }
   };
-  const ov = overlay(song ? "Liedje bewerken" : "Nieuw liedje",
-    el("div", { class: "grid2" }, field("Artiest", f.artist), field("Titel", f.title)),
+  const close = () => { if (added.length && !confirm("Nieuwe bestanden zijn nog niet opgeslagen. Toch sluiten?")) return; ov.remove(); };
+  const ov = overlay(song ? "Bewerken" : "Nieuw",
+    el("div", { class: "seg" }, segL, segO),
+    el("div", { class: "grid2" }, el("label", { class: "field" }, lblArtist, f.artist), field("Titel", f.title)),
     el("div", { class: "grid3" }, field("Stemming", f.tuning), field("Capo", f.capo), field("Tempo (bpm)", f.bpm)),
+    el("label", { class: "field" }, "Blad van de leraar (PDF of foto)", flist,
+      el("button", { class: "small", type: "button", onclick: e => { e.preventDefault(); picker.click(); } }, "+ PDF of foto"), picker,
+      el("p", { class: "hint" }, "Op je gsm kan je ook meteen een foto nemen van het blad.")),
+    field("Tab (tekst)", f.tab, "Plak de tab, bv. van Ultimate Guitar. Kopjes zoals [Intro], [Riff 1], [Chorus] worden aparte stukken. " +
+      "Ontbreekt er een? Typ zelf een regel als [Riff 2] boven dat stuk. Alleen een PDF? Laat dit leeg."),
+    found,
     field("Link Ultimate Guitar", f.ug),
     field("Video", f.video),
     field("Notitie", f.notes),
-    field("Tab", f.tab, "Plak de hele tab. Kopjes zoals [Intro], [Riff 1], [Chorus] worden aparte stukken. " +
-      "Ontbreekt er een? Typ zelf een regel als [Riff 2] boven dat stuk."),
-    found,
     el("div", { class: "row" },
-      el("button", { class: "primary", onclick: save }, "Opslaan"),
-      el("button", { onclick: () => ov.remove() }, "Annuleren"),
+      saveBtn,
+      el("button", { onclick: close }, "Annuleren"),
       song ? el("button", { class: "ghost", style: "margin-left:auto;color:#b3261e", onclick: del }, "🗑 Verwijderen") : null));
-  if (!song) f.artist.focus();
+  setKind(kind);
+  if (!song) f.title.focus();
 }
 
 function partSettings(song, sec) {
   const st = secState(song, sec.key);
-  const tempos = el("input", { value: (st.tempos && st.tempos.length ? st.tempos : defaultTempos(song)).join(", "), inputmode: "numeric" });
+  const hasPdf = (song.files || []).some(x => x.mime === "application/pdf");
+  const tempos = el("input", { value: temposOf(song, sec.key).join(", "), inputmode: "numeric" });
   const start = el("input", { value: st.start || "", placeholder: "bv. 1:23" });
+  const pages = el("input", { value: st.pages || "", placeholder: "alle pagina's" });
   const note = el("input", { value: st.note || "", placeholder: "bv. alleen downstrokes, palm mute" });
   const ov = overlay(sec.title + " – instellen",
     field("Tempo-trap (bpm)", tempos, "Gescheiden door komma's, bv. 70, 90, 110"),
     song.video ? field("Video start op", start, "Minuten:seconden waar dit stuk in de video begint") : null,
+    hasPdf ? field("PDF-pagina's voor dit stuk", pages, "bv. 2 of 2-3. Leeg = alle pagina's.") : null,
     field("Let op", note),
     el("div", { class: "row" },
       el("button", { class: "primary", onclick: () => {
         const t = tempos.value.split(/[^0-9]+/).map(Number).filter(x => x >= 20 && x <= 300);
         ov.remove();
-        setSec(song, sec.key, { tempos: t, start: start.value.trim(), note: note.value.trim(),
+        setSec(song, sec.key, { tempos: t, start: start.value.trim(), pages: pages.value.trim(), note: note.value.trim(),
           ticks: (st.ticks || []).filter(x => t.includes(x)) });
       } }, "Opslaan"),
       el("button", { onclick: () => ov.remove() }, "Annuleren")));
 }
 
 // ================= sign-in / boot =================
-function screen(...kids) { app.textContent = ""; app.append(el("div", { class: "top" }, el("h1", null, "🎸 Gitaar")), ...kids); }
+function screen(...kids) { app.textContent = ""; put(app, el("div", { class: "top" }, el("h1", null, "🎸 Gitaar")), kids); }
+songs = null;
 
 (async function boot() {
   try {
@@ -536,9 +895,9 @@ function screen(...kids) { app.textContent = ""; app.append(el("div", { class: "
 // ================= demo song =================
 // An original exercise (not a real song), so the demo has something to click.
 function exampleSong() { return {
-  artist: "Voorbeeld", title: "Powerchord-rock (oefenliedje)", tuning: "Standaard", capo: 0, bpm: 120,
-  notes: "Demo. Tik op 📌 Oefenen bij een stuk; het komt dan bovenaan.",
-  ug: "", video: "", created: 1, updated: 1,
+  kind: "liedje", artist: "Voorbeeld", title: "Powerchord-rock (oefenliedje)", tuning: "Standaard", capo: 0, bpm: 120,
+  notes: "Demo. Tik op 📌 Vastzetten bij een stuk; het komt dan bovenaan onder ‘Nu oefenen’.",
+  ug: "", video: "", files: [], created: 1, updated: 1,
   tab: [
     "[Intro]",
     "e|-----------------|-----------------|",
