@@ -1,6 +1,6 @@
 # Gitaar oefenen (drumhof.com/gitaar)
 
-Ben's own guitar practice page. Not linked from the site, `noindex`.
+Guitar practice app. Not linked from the site, `noindex`. Ben's own, and shareable with people he adds (👥 Delen).
 
 - Sign in with Google (same account as the teacher page; sign-in is shared on drumhof.com).
 - **+ Toevoegen**: a song (🎵) or an exercise (📝, "Leraar / bron" instead of artist): tuning, capo, bpm,
@@ -69,11 +69,23 @@ Ben's own guitar practice page. Not linked from the site, `noindex`.
 - `?demo`: try it without signing in; everything stays in that browser.
 
 ## Data (Firebase, project drumhof-a1836)
-- `private/_gitaar` {days: ["2026-11-28", …]}: practice streak.
-- `private/_gitaar/songs/<id>` {artist, title, tuning, capo, bpm, ug, video, notes, tab, created, updated,
-  kind ("liedje"|"oefening"), files: [{id, name, mime, size}],
-  sections: {<part-key>: {pin, done, tempos, ticks, start, pages, note}}}. Part key = heading as slug (`riff-1`, `chorus-2`).
-- `private/_gitaar/files/<id>` {name, mime, size, item, chunks} + `/chunks/<n>` {d}: the file as base64 in ≤900 kB pieces
-  (Firestore docs max 1 MB; no Firebase Storage needed). Max 15 MB per file. Removing a file or the item deletes the chunks.
-- Covered by the existing rule `match /private/{document=**}` (teacher only), so no rule change is needed
-  and the full tabs stay private. Renaming a heading in the tab gives that part a new key (pin/ticks start over).
+One folder per person (Firebase uid), separate from the drum homework and the bookkeeping:
+- `gitaar/<uid>` {days: […]}: practice streak.
+- `gitaar/<uid>/songs/<id>`: songs, exercises, scales, chords, note games (kind, tab, lyrics, sections {pin, done, tempos, ticks, best, …}).
+- `gitaar/<uid>/files/<id>` {name, mime, size, chunks} + `/chunks/<n>` {d}: PDFs/photos as base64 in ≤900 kB pieces.
+- `gitaarAccess/<e-mail>` {added}: who may use the app besides the teacher. Added/removed in the app (👥 Delen, teacher only).
+
+Rules (block in the Firestore rules, before the last two `}`; the app shows it to the teacher until it is published):
+```
+function gitaarAllowed() {
+  return request.auth != null && request.auth.token.email_verified == true
+    && (isTeacher() || exists(/databases/$(database)/documents/gitaarAccess/$(request.auth.token.email.lower())));
+}
+match /gitaar/{uid}/{document=**} { allow read, write: if gitaarAllowed() && request.auth.uid == uid; }
+match /gitaarAccess/{email} {
+  allow get: if request.auth != null && request.auth.token.email.lower() == email;
+  allow read, write: if isTeacher();
+}
+```
+Before that, the teacher's data was in `private/_gitaar`; the first load after the rules are published copies it to
+`gitaar/<uid>`, checks it, then removes the old copy. Someone signed in but not added sees "nog geen toegang".
