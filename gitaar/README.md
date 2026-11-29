@@ -26,6 +26,12 @@ Ben's own guitar practice page. Not linked from the site, `noindex`.
     `naam=x32010`; chord diagrams; ▶ tempo = click + strum, changes every 1/2/4/8 beats; "1 minuut wisselen" counter
     with record (`sections.main.best`, `runs`).
   - Fields: {kind, title, root, type, pos} or {kind, title, chords: ["G","C","Hendrix=x76780"], beats}.
+  - ♯ Akkoorden · "schema" (progression): `prog` in roman numerals (I–VII, lowercase = minor, b/# before,
+    7 / maj7 / m7 / ° / sus after; presets in `PROGS`), `root` = key, `style` "open" (from the chord list, else barré) /
+    "barre" (E- or A-shape) / "drieklank" (G-B-e triads, each one closest to the previous). Roman numeral above each chord.
+  - 🎯 Noten op de hals (`kind` "noten"): "zoeken" = tap every <note> on an empty neck (frets 0–5/12/15), wrong taps show
+    and play the note you hit, record per note in `sections.main.best`, time ladder (60/40/25 s) ticks itself;
+    "flits" = every t seconds a note (naturals or all 12, optionally with the string), answer shown + played at ¾ t.
 - Sound: Karplus-Strong plucked strings (noise burst through a one-period delay line, generated per note and cached,
   pitch corrected with playbackRate to < 1 cent), through a compressor. Tap any chord diagram to hear it strummed,
   tap a note on a fretboard to hear that note; ▶ uses the same sound.
