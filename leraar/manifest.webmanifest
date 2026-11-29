@@ -1,9 +1,9 @@
 {
-  "id": "/huiswerk/leraar.html",
+  "id": "/leraar/",
   "name": "Drumhof – leraar",
   "short_name": "Drumhof",
-  "start_url": "/huiswerk/leraar.html",
-  "scope": "/huiswerk/leraar",
+  "start_url": "/leraar/",
+  "scope": "/leraar/",
   "display": "standalone",
   "background_color": "#f6f4ef",
   "theme_color": "#f6f4ef",

@@ -1,4 +1,4 @@
-// Web push helpers shared by the student page (index.html) and the teacher page (leraar.html).
+// Web push helpers shared by the student page (index.html) and the teacher page (/leraar/).
 // The browser gives a "subscription" (endpoint + keys); we store it in Firestore and
 // scripts/push/send.mjs (GitHub Actions) uses it to send notifications.
 import { VAPID_PUBLIC } from "./push-config.js";
@@ -16,14 +16,25 @@ const keyBytes = b64 => {
   return Uint8Array.from(s, c => c.charCodeAt(0));
 };
 
+// Always the worker next to this file (/huiswerk/sw.js), also when used from the teacher page (/leraar/),
+// so existing subscriptions keep working
+const SW_URL = new URL("sw.js", import.meta.url).href;
+const SW_SCOPE = new URL("./", import.meta.url).href;
+
 async function registration() {
-  await navigator.serviceWorker.register("sw.js");
-  return navigator.serviceWorker.ready;
+  const reg = await navigator.serviceWorker.register(SW_URL, { scope: SW_SCOPE });
+  // (serviceWorker.ready only works when the page is inside the worker's scope, so wait here)
+  const w = reg.installing || reg.waiting;
+  if (!reg.active && w) await new Promise(res => {
+    const done = () => { if (w.state === "activated" || w.state === "redundant") res(); };
+    w.addEventListener("statechange", done); done();
+  });
+  return reg;
 }
 
 export async function currentSubscription() {
   if (!pushSupported()) return null;
-  const reg = await navigator.serviceWorker.getRegistration();
+  const reg = await navigator.serviceWorker.getRegistration(SW_SCOPE);
   return reg ? reg.pushManager.getSubscription() : null;
 }
 

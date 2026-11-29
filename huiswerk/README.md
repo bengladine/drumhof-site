@@ -1,7 +1,7 @@
 # Drum homework (drumhof.com/huiswerk)
 
 - Student page: `https://drumhof.com/huiswerk/?s=<name>` (e.g. `?s=casper`)
-- Teacher page: `https://drumhof.com/huiswerk/leraar.html` (sign in with Google, add/edit/delete homework, add students, copy links)
+- Teacher page: `https://drumhof.com/leraar/` (own folder so it installs as a separate app from the student page; old `huiswerk/leraar.html` redirects; sign in with Google, add/edit/delete homework, add students, copy links)
 - Data: Firebase Firestore (`students/<name>` and `students/<name>/homework/<date>`). Homework is live as soon as you press Add.
 - Boekhouding (teacher only): `private/<name>` {price, duration, opening} and `private/<name>/lessen/<id>` {date, duration, price, paid, method, note, hw}. Saldo = opening + paid − lesson prices (+ = credit, − = owes). Logged from the "+ Huiswerk" form or with "+ Les" / "+ Betaling"; CSV export on the overview. Needs the `match /private/{document=**}` rule the teacher page shows.
 - Practice ticks: `progress/<name>` {days, tempos, opened, updated}, written by the student page (no account; the link is the key, only for students that exist in `students/`). Kept on the phone too; offline changes are merged in on the next visit. The teacher page shows the last 14 days (green = practised, light = only opened), streak, days/7 and a "today" chip per student. "Bekijk" opens the student page read-only (`&leraar=1`): no ticking, nothing saved, not counted as opened. Needs the `match /progress/{student}` rule the teacher page shows.
