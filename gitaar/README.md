@@ -43,6 +43,10 @@ Ben's own guitar practice page. Not linked from the site, `noindex`.
   as fallback), the title field suggests that artist's songs, or 📀 Albums → album → track. Picking a track fills title,
   album, year, cover (`album`, `year`, `artwork`, `durationMs`), the lyrics (LRCLIB with album + duration), an Ultimate
   Guitar search link, and the chords when the song is in `SONGBOOK`. Everything can still be typed/pasted by hand.
+- **Tabs**: picking a track also looks the song up on Songsterr (open search API `songsterr.com/api/songs?pattern=`)
+  and stores the direct link (`songsterr`). Buttons "Akkoorden (UG)" / "Tab (UG)" (search with type 300 / 200) /
+  "Songsterr" in the form and on the song; "📋 Plak tab uit klembord" pastes a copied tab. Tab content itself is never
+  fetched (no open API, copyrighted).
 - **💡 Liedjes kiezen**: "Bekende nummers" = `SONGBOOK` (33 well-known songs, chords/capo/bpm only, no lyrics in the
   code; lyrics are looked up after adding) and "Zonder copyright" = `PD_SONGS`.
 - **Lyrics**: `lyrics` + `lyricsSource` on a song. A new song without lyrics looks them up after saving (LRCLIB

@@ -2126,7 +2126,24 @@ const SONGBOOK = [
 const songbookTab = e => e[4].map(([part, chords]) => "[" + part + "]\n" + chords.split(/\s+\/\s+/).map(l => l.trim().split(/\s+/).map(c => "[" + c + "]").join(" ")).join("\n")).join("\n\n");
 const normKey = (a, t) => (a + "|" + cleanTrack(t)).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9|]+/g, "");
 const songbookMatch = (artist, title) => SONGBOOK.find(e => normKey(e[0], e[1]) === normKey(artist || "", title || ""));
-const ugSearch = (artist, title) => "https://www.ultimate-guitar.com/search.php?search_type=title&value=" + encodeURIComponent(((artist || "") + " " + (title || "")).trim());
+// type 300 = chords, 200 = tabs on Ultimate Guitar
+const ugSearch = (artist, title, type) => "https://www.ultimate-guitar.com/search.php?search_type=title&value=" + encodeURIComponent(((artist || "") + " " + (title || "")).trim()) + (type ? "&type=" + type : "");
+const songsterrSearch = (artist, title) => "https://www.songsterr.com/?pattern=" + encodeURIComponent(((artist || "") + " " + (title || "")).trim());
+// Songsterr has an open search: find the exact song so the link opens the playable tab directly
+async function findSongsterr(artist, title) {
+  const r = await fetchJSON("https://www.songsterr.com/api/songs?size=10&pattern=" + encodeURIComponent(((artist || "") + " " + (title || "")).trim()), 6000);
+  if (!Array.isArray(r)) return null;
+  const want = normKey(artist || "", title || "");
+  const hit = r.find(x => normKey(x.artist || (x.artist && x.artist.name) || "", x.title || "") === want)
+    || r.find(x => normKey(x.artist || "", "").split("|")[0] === normKey(artist || "", "").split("|")[0] && cleanTrack(x.title || "").toLowerCase().startsWith(cleanTrack(title).toLowerCase()));
+  return hit && hit.songId ? "https://www.songsterr.com/a/wa/song?id=" + hit.songId : null;
+}
+// the three ways to find chords/tabs for a song (opens in the browser)
+function tabLinks(get) {
+  const a = (label, url) => el("a", { class: "btn small", target: "_blank", rel: "noopener", href: "#", onclick: e => { e.currentTarget.href = url(get()); } }, label);
+  return [a("📖 Akkoorden (UG) ↗", g => ugSearch(g.artist, g.title, 300)), a("🎼 Tab (UG) ↗", g => ugSearch(g.artist, g.title, 200)),
+          a("🎸 Songsterr ↗", g => g.songsterr || songsterrSearch(g.artist, g.title))];
+}
 const ytSearch = (artist, title) => "https://www.youtube.com/results?search_query=" + encodeURIComponent(((artist || "") + " " + (title || "") + " guitar").trim());
 // "Everlong (Remastered 2011)" → "Everlong"
 const cleanTrack = t => String(t || "").replace(/\s*[\(\[]\s*(\d{4}\s*)?(remaster(ed)?|mono|stereo|single version|album version)[^\)\]]*[\)\]]/ig, "")
@@ -2273,8 +2290,8 @@ function songView(song) {
     chips.length ? el("div", { class: "chips", style: "margin:0" }, chips.map(c => el("span", { class: "chip" }, c))) : null,
     song.notes ? el("p", { class: "note" }, song.notes) : null,
     el("div", { class: "row", style: "margin-bottom:8px" },
-      song.ug ? el("a", { class: "btn small", href: song.ug, target: "_blank", rel: "noopener" }, /search\.php/.test(song.ug) ? "🔎 Tab zoeken op UG ↗" : "📖 Ultimate Guitar ↗")
-        : !song.pd && song.title && song.kind !== "oefening" ? el("a", { class: "btn small", href: ugSearch(song.artist, song.title), target: "_blank", rel: "noopener" }, "🔎 Tab zoeken op UG ↗") : null,
+      song.ug && !/search\.php/.test(song.ug) ? el("a", { class: "btn small", href: song.ug, target: "_blank", rel: "noopener" }, "📖 Ultimate Guitar ↗") : null,
+      !song.pd && song.title && song.kind !== "oefening" ? tabLinks(() => song).filter(x => !(song.ug && !/search\.php/.test(song.ug) && /UG/.test(x.textContent))) : null,
       !song.video && !song.pd && song.title && song.kind !== "oefening" ? el("a", { class: "btn small", href: ytSearch(song.artist, song.title), target: "_blank", rel: "noopener" }, "🔎 YouTube ↗") : null,
       videoBlock(song, 0, "Video"),
       !song.lyrics && !song.pd && song.title ? el("button", { class: "small", onclick: async () => { if (await findLyricsFor(song)) route(); } }, "🔎 Tekst zoeken") : null,
@@ -2482,7 +2499,7 @@ function songForm(song) {
   f.tab.value = s.tab || "";
   f.lyrics.value = s.lyrics || "";
   // catalogue info picked from the search (album, year, cover, duration)
-  let meta = { album: s.album || "", year: s.year || "", artwork: s.artwork || "", durationMs: s.durationMs || 0 };
+  let meta = { album: s.album || "", year: s.year || "", artwork: s.artwork || "", durationMs: s.durationMs || 0, songsterr: s.songsterr || "" };
   let chosenArtist = null;
   const foundCard = el("div", { class: "found" });
   const albumsBox = el("div", { class: "albums" });
@@ -2513,7 +2530,7 @@ function songForm(song) {
     f.title.value = cleanTrack(t.trackName); f.artist.value = t.artistName;
     if (!chosenArtist) chosenArtist = { artistId: t.artistId, artistName: t.artistName };
     albumsBtn.style.display = "";
-    meta = { album: t.collectionName || "", year: year(t.releaseDate), artwork: art(t.artworkUrl100 || t.artworkUrl60, 200), durationMs: t.trackTimeMillis || 0 };
+    meta = { album: t.collectionName || "", year: year(t.releaseDate), artwork: art(t.artworkUrl100 || t.artworkUrl60, 200), durationMs: t.trackTimeMillis || 0, songsterr: "" };
     const line = (ok, txt) => el("div", { class: "found-line" + (ok ? " ok" : "") }, (ok === null ? "… " : ok ? "✓ " : "– ") + txt);
     const lines = el("div");
     foundCard.textContent = "";
@@ -2522,8 +2539,13 @@ function songForm(song) {
     // chords: from the built-in list, otherwise a search link to Ultimate Guitar
     const sb = songbookMatch(f.artist.value, f.title.value);
     if (sb && !f.tab.value.trim()) { f.tab.value = songbookTab(sb); if (sb[2]) f.capo.value = sb[2]; if (sb[3] && !f.bpm.value) f.bpm.value = sb[3]; showParts(); lines.append(line(true, "Akkoorden ingevuld (uit de lijst)")); }
-    else if (!f.tab.value.trim()) lines.append(line(false, "Geen akkoorden in de lijst: plak de tab van Ultimate Guitar hieronder (knop 🔎 Tab zoeken)"));
-    if (!f.ug.value.trim()) f.ug.value = ugSearch(f.artist.value, f.title.value);
+    else if (!f.tab.value.trim()) lines.append(line(false, "Akkoorden of tab: open ze via de knoppen hierboven, kopieer ze en tik op 📋 Plak"));
+    // tab: look for the exact song on Songsterr (playable tab), meanwhile the lyrics
+    const tl = line(null, "Tab zoeken op Songsterr…"); lines.append(tl);
+    const tabP = findSongsterr(f.artist.value, f.title.value).then(u => {
+      if (u) { meta.songsterr = u; tl.replaceWith(el("div", { class: "found-line ok" }, "✓ Tab gevonden op ", el("a", { href: u, target: "_blank", rel: "noopener" }, "Songsterr ↗"))); }
+      else tl.replaceWith(line(false, "Niet op Songsterr gevonden: probeer akkoorden of tab op UG"));
+    });
     // lyrics (private)
     if (!f.lyrics.value.trim()) {
       const l = line(null, "Songtekst zoeken…"); lines.append(l);
@@ -2531,6 +2553,7 @@ function songForm(song) {
       if (r) { f.lyrics.value = r.text; f.lyrics.dataset.source = r.source; l.replaceWith(line(true, "Songtekst gevonden (" + r.source + ")")); }
       else l.replaceWith(line(false, "Geen songtekst gevonden (je kan hem zelf plakken)"));
     }
+    await tabP;
   }
 
   // files: keep existing, add new, remove
@@ -2599,7 +2622,7 @@ function songForm(song) {
         capo: +f.capo.value || 0, bpm: +f.bpm.value || null, ug: f.ug.value.trim(), video: f.video.value.trim(),
         notes: f.notes.value.trim(), tab: cleanTab(f.tab.value), files, updated: Date.now(),
         lyrics: f.lyrics.value.replace(/\r/g, "").trim(), lyricsSource: f.lyrics.value.trim() ? (f.lyrics.dataset.source || s.lyricsSource || "zelf ingevuld") : "",
-        album: meta.album, year: meta.year, artwork: meta.artwork, durationMs: meta.durationMs
+        album: meta.album, year: meta.year, artwork: meta.artwork, durationMs: meta.durationMs, songsterr: meta.songsterr
       };
       if (!s.id) data.created = Date.now(), data.sections = {};
       await store.saveSong(id, data);
@@ -2630,12 +2653,20 @@ function songForm(song) {
     el("div", { class: "seg" }, segL, segO),
     el("div", { class: "grid2" }, el("label", { class: "field" }, lblArtist, f.artist), el("label", { class: "field" }, "Titel", f.title)),
     el("div", { class: "row", style: "margin:-4px 0 8px" }, albumsBtn,
-      el("a", { class: "btn small", target: "_blank", rel: "noopener", onclick: e => { e.currentTarget.href = ugSearch(f.artist.value, f.title.value); } , href: "#" }, "🔎 Tab zoeken op UG ↗")),
+      tabLinks(() => ({ artist: f.artist.value, title: f.title.value, songsterr: meta.songsterr }))),
     albumsBox, foundCard,
     el("div", { class: "grid3" }, field("Stemming", f.tuning), field("Capo", f.capo), field("Tempo (bpm)", f.bpm)),
     el("label", { class: "field" }, "Blad van de leraar (PDF of foto)", flist,
       el("button", { class: "small", type: "button", onclick: e => { e.preventDefault(); picker.click(); } }, "+ PDF of foto"), picker,
       el("p", { class: "hint" }, "Op je gsm kan je ook meteen een foto nemen van het blad.")),
+    el("div", { class: "row", style: "margin:0 0 4px" }, el("button", { class: "small", type: "button", onclick: async e => {
+      e.preventDefault();
+      let t = "";
+      try { t = await navigator.clipboard.readText(); } catch (err) {}
+      if (!t || !t.trim()) return toast("Niets om te plakken. Kopieer eerst de tab (bv. op UG), of plak met lang drukken in het vak.", 4000);
+      if (f.tab.value.trim() && !confirm("De tab die er nu staat vervangen door wat je gekopieerd hebt?")) return;
+      f.tab.value = cleanTab(t); showParts(); toast("📋 Geplakt");
+    } }, "📋 Plak tab uit klembord")),
     field("Tab (tekst)", f.tab, "Plak de tab, bv. van Ultimate Guitar. Kopjes zoals [Intro], [Riff 1], [Chorus] worden aparte stukken. " +
       "Ontbreekt er een? Typ zelf een regel als [Riff 2] boven dat stuk. Alleen een PDF? Laat dit leeg."),
     found,
