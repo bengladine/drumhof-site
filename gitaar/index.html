@@ -1143,7 +1143,8 @@ function listScreen() {
   app.append(el("div", { class: "row", style: "margin:0 0 10px" },
     el("button", { onclick: () => drillForm("toonladder") }, "🎼 Toonladder oefenen"),
     el("button", { onclick: () => drillForm("akkoorden") }, "♯ Akkoorden wisselen")));
-  drills.forEach(s => app.append(itemRow(s)));
+  // pinned ones are already under "Nu oefenen"; here only the others (paused or learned), to pick up again
+  drills.filter(s => !secState(s, "main").pin).forEach(s => app.append(itemRow(s)));
   if (songsL.length) { app.append(el("p", { class: "label" }, "Liedjes")); songsL.forEach(s => app.append(itemRow(s))); }
   if (exL.length) { app.append(el("p", { class: "label" }, "Oefeningen")); exL.forEach(s => app.append(itemRow(s))); }
 }
