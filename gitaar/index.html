@@ -222,8 +222,23 @@
 // Safety net: if the page hasn't shown anything after 12 s (Firebase or its offline copy stuck, or a script error),
 // say where it got stuck and offer a repair: clear this phone's offline copy (the data itself stays in Firebase).
 window.__booted = false; window.__step = "pagina";
+async function __repair() {
+  try { localStorage.setItem("gitaar-nocache", "1"); } catch (e) {}
+  try {
+    if (indexedDB.databases) { var dbs = await indexedDB.databases(); dbs.forEach(function (d) { if (/firestore/i.test(d.name || "")) indexedDB.deleteDatabase(d.name); }); }
+    if (window.caches) { var ks = await caches.keys(); await Promise.all(ks.filter(function (k) { return /^gitaar/.test(k); }).map(function (k) { return caches.delete(k); })); }
+    if (navigator.serviceWorker) { var regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.filter(function (r) { return /\/gitaar\//.test(r.scope); }).map(function (r) { return r.unregister(); })); }
+  } catch (e) {}
+}
+// drumhof.com/gitaar/?reset = repair right away, then open the page normally
+if (/[?&]reset\b/.test(location.search)) {
+  document.getElementById("app").innerHTML = '<p class="sub">Herstellen…</p>';
+  window.__booted = true;
+  __repair().then(function () { setTimeout(function () { location.replace(location.pathname); }, 500); });
+}
 function __showStuck(why) {
   if (window.__booted) return;
+  try { localStorage.setItem("gitaar-nocache", "1"); } catch (e) {}
   var app = document.getElementById("app");
   app.innerHTML = '<div class="card"><h2 style="margin:0 0 6px">Laden lukt niet</h2>' +
     '<p class="sub" style="margin:0 0 12px">' + why + '</p>' +
@@ -233,11 +248,7 @@ function __showStuck(why) {
   document.getElementById("fix2").onclick = function () { location.reload(); };
   document.getElementById("fix1").onclick = async function () {
     this.disabled = true; this.textContent = "Bezig…";
-    try {
-      if (indexedDB.databases) { var dbs = await indexedDB.databases(); dbs.forEach(function (d) { if (/firestore/i.test(d.name || "")) indexedDB.deleteDatabase(d.name); }); }
-      if (window.caches) { var ks = await caches.keys(); await Promise.all(ks.filter(function (k) { return /^gitaar/.test(k); }).map(function (k) { return caches.delete(k); })); }
-      if (navigator.serviceWorker) { var regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.filter(function (r) { return /\/gitaar\//.test(r.scope); }).map(function (r) { return r.unregister(); })); }
-    } catch (e) {}
+    await __repair();
     setTimeout(function () { location.reload(); }, 400);
   };
 }
@@ -422,8 +433,10 @@ async function firebaseStore() {
   const fbApp = initializeApp(firebaseConfig);
   const auth = A.getAuth(fbApp);
   // offline copy of songs and PDFs on this device, so practising works without internet too
-  let db;
-  try { db = F.initializeFirestore(fbApp, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) }); }
+  // After loading ever got stuck on this phone ("gitaar-nocache"), keep no offline copy: that copy is the usual culprit.
+  let db, noCache = false;
+  try { noCache = !!localStorage.getItem("gitaar-nocache"); } catch (e) {}
+  try { db = noCache ? F.getFirestore(fbApp) : F.initializeFirestore(fbApp, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) }); }
   catch (e) { db = F.getFirestore(fbApp); }
   const metaRef = F.doc(db, "private", "_gitaar");
   const songs = F.collection(db, "private", "_gitaar", "songs");
@@ -437,6 +450,7 @@ async function firebaseStore() {
       let res = await Promise.race([server, new Promise(r => setTimeout(() => r(null), 9000))]);
       if (!res) {
         window.__step = "offline kopie lezen";
+        try { localStorage.setItem("gitaar-nocache", "1"); } catch (e) {}
         res = await Promise.all([F.getDocFromCache(metaRef).catch(() => ({ exists: () => false })), F.getDocsFromCache(songs)]);
         setTimeout(() => toast("Geen verbinding met Firebase: je ziet de laatst opgeslagen versie.", 4000), 300);
         server.then(() => reload()).catch(() => {});     // refresh once Firebase answers after all
@@ -2674,6 +2688,7 @@ function screen(...kids) { window.__booted = true; app.textContent = ""; put(app
 songs = null;
 
 (async function boot() {
+  if (/[?&]reset\b/.test(location.search)) return;   // the safety-net script is repairing
   try {
     if (DEMO || !firebaseConfig) { store = demoStore(); return await reload(); }
     window.__step = "Firebase laden";
