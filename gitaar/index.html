@@ -197,6 +197,33 @@
 </head>
 <body>
 <main id="app"><p class="sub">Laden…</p></main>
+<script>
+// Safety net: if the page hasn't shown anything after 12 s (Firebase or its offline copy stuck, or a script error),
+// say where it got stuck and offer a repair: clear this phone's offline copy (the data itself stays in Firebase).
+window.__booted = false; window.__step = "pagina";
+function __showStuck(why) {
+  if (window.__booted) return;
+  var app = document.getElementById("app");
+  app.innerHTML = '<div class="card"><h2 style="margin:0 0 6px">Laden lukt niet</h2>' +
+    '<p class="sub" style="margin:0 0 12px">' + why + '</p>' +
+    '<div class="row"><button class="primary" id="fix1">🧹 Herstellen</button><button id="fix2">🔄 Opnieuw</button>' +
+    '<a class="btn" href="?demo">Demo</a></div>' +
+    '<p class="hint">Herstellen wist alleen de offline kopie op dit toestel en laadt opnieuw. Je liedjes en vinkjes staan veilig in Firebase.</p></div>';
+  document.getElementById("fix2").onclick = function () { location.reload(); };
+  document.getElementById("fix1").onclick = async function () {
+    this.disabled = true; this.textContent = "Bezig…";
+    try {
+      if (indexedDB.databases) { var dbs = await indexedDB.databases(); dbs.forEach(function (d) { if (/firestore/i.test(d.name || "")) indexedDB.deleteDatabase(d.name); }); }
+      if (window.caches) { var ks = await caches.keys(); await Promise.all(ks.filter(function (k) { return /^gitaar/.test(k); }).map(function (k) { return caches.delete(k); })); }
+      if (navigator.serviceWorker) { var regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.filter(function (r) { return /\/gitaar\//.test(r.scope); }).map(function (r) { return r.unregister(); })); }
+    } catch (e) {}
+    setTimeout(function () { location.reload(); }, 400);
+  };
+}
+setTimeout(function () { __showStuck("Het duurt te lang (bleef hangen bij: " + window.__step + "). Waarschijnlijk zit de offline kopie op je gsm vast."); }, 12000);
+window.addEventListener("error", function (e) { __showStuck("Fout: " + (e.message || e) + " (bij: " + window.__step + ")"); });
+window.addEventListener("unhandledrejection", function (e) { __showStuck("Fout: " + ((e.reason && e.reason.message) || e.reason) + " (bij: " + window.__step + ")"); });
+</script>
 
 <script type="module">
 import { firebaseConfig } from "../huiswerk/firebase-config.js";
@@ -384,7 +411,16 @@ async function firebaseStore() {
   return {
     auth, A,
     async load() {
-      const [m, s] = await Promise.all([F.getDoc(metaRef), F.getDocs(songs)]);
+      // Firebase normally answers in a second. If it doesn't (bad connection), use the copy on this phone.
+      const server = Promise.all([F.getDoc(metaRef), F.getDocs(songs)]);
+      let res = await Promise.race([server, new Promise(r => setTimeout(() => r(null), 9000))]);
+      if (!res) {
+        window.__step = "offline kopie lezen";
+        res = await Promise.all([F.getDocFromCache(metaRef).catch(() => ({ exists: () => false })), F.getDocsFromCache(songs)]);
+        setTimeout(() => toast("Geen verbinding met Firebase: je ziet de laatst opgeslagen versie.", 4000), 300);
+        server.then(() => reload()).catch(() => {});     // refresh once Firebase answers after all
+      }
+      const [m, s] = res;
       return { meta: m.exists() ? m.data() : { days: [] }, songs: s.docs.map(x => Object.assign({ id: x.id }, x.data())) };
     },
     async saveSong(id, s) { await F.setDoc(F.doc(songs, id), s, { merge: true }); },
@@ -2196,6 +2232,7 @@ document.addEventListener("click", e => {
 });
 function route() {
   if (!songs) return;
+  window.__booted = true;
   const m = location.hash.match(/^#\/oefen\/([^/]+)\/([^/]+)$/);
   const prev = current.screen;
   stopMetronome();
@@ -2393,17 +2430,20 @@ function partSettings(song, sec) {
 }
 
 // ================= sign-in / boot =================
-function screen(...kids) { app.textContent = ""; put(app, el("div", { class: "top" }, el("h1", null, "🎸 Gitaar")), kids); }
+function screen(...kids) { window.__booted = true; app.textContent = ""; put(app, el("div", { class: "top" }, el("h1", null, "🎸 Gitaar")), kids); }
 songs = null;
 
 (async function boot() {
   try {
     if (DEMO || !firebaseConfig) { store = demoStore(); return await reload(); }
+    window.__step = "Firebase laden";
     store = await firebaseStore();
     const { auth, A } = store;
+    window.__step = "inloggen";
     A.getRedirectResult(auth).catch(() => {});
     A.onAuthStateChanged(auth, async u => {
       user = u;
+      window.__step = "je liedjes ophalen";
       if (!u) return screen(el("section", { class: "card" },
         el("p", { style: "margin-top:0" }, "Log in met je Google-account (hetzelfde als op de leraarspagina)."),
         el("button", { class: "primary", onclick: async () => {
