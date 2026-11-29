@@ -73,7 +73,11 @@ One folder per person (Firebase uid), separate from the drum homework and the bo
 - `gitaar/<uid>` {days: […]}: practice streak.
 - `gitaar/<uid>/songs/<id>`: songs, exercises, scales, chords, note games (kind, tab, lyrics, sections {pin, done, tempos, ticks, best, …}).
 - `gitaar/<uid>/files/<id>` {name, mime, size, chunks} + `/chunks/<n>` {d}: PDFs/photos as base64 in ≤900 kB pieces.
-- `gitaarAccess/<e-mail>` {added}: who may use the app besides the teacher. Added/removed in the app (👥 Delen, teacher only).
+- `gitaarAccess/<e-mail>` {added, invite?}: who may use the app besides the teacher.
+- `gitaarInvites/<code>` {created}: the invite link `drumhof.com/gitaar/?invite=<code>` (random 20 characters).
+  Whoever opens it and signs in with Google gets `gitaarAccess/<their e-mail>` (rules check the code exists) and their
+  own empty app. 👥 Delen (teacher only): make/send the link, "Nieuwe link maken" (old one stops working, people already
+  in stay in), list of people with ✕, or add someone by e-mail.
 
 Rules (block in the Firestore rules, before the last two `}`; the app shows it to the teacher until it is published):
 ```
@@ -84,8 +88,13 @@ function gitaarAllowed() {
 match /gitaar/{uid}/{document=**} { allow read, write: if gitaarAllowed() && request.auth.uid == uid; }
 match /gitaarAccess/{email} {
   allow get: if request.auth != null && request.auth.token.email.lower() == email;
+  allow create: if request.auth != null && request.auth.token.email_verified == true
+    && request.auth.token.email.lower() == email
+    && request.resource.data.keys().hasOnly(["added", "invite"]) && request.resource.data.invite is string
+    && exists(/databases/$(database)/documents/gitaarInvites/$(request.resource.data.invite));
   allow read, write: if isTeacher();
 }
+match /gitaarInvites/{code} { allow read, write: if isTeacher(); }
 ```
 Before that, the teacher's data was in `private/_gitaar`; the first load after the rules are published copies it to
 `gitaar/<uid>`, checks it, then removes the old copy. Someone signed in but not added sees "nog geen toegang".

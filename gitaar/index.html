@@ -200,6 +200,7 @@
   .mt-dots i.grp { border-color: #c9851d; } .mt-dots i.grp.f { background: #c9851d; }
   .mt-dots i.one { border-color: var(--pin); } .mt-dots i.one.f { background: var(--pin); }
   .mt-stop { width: 100%; justify-content: center; }
+  .invite { background: #fff; border-radius: 10px; padding: 10px 12px; font: 13px/1.3 ui-monospace, Menlo, Consolas, monospace; word-break: break-all; }
   textarea.rules { width: 100%; min-height: 220px; font: 12px/1.35 ui-monospace, Menlo, Consolas, monospace; border: 2px solid var(--line); border-radius: 10px; padding: 8px; white-space: pre; }
   .roman { text-align: center; font-weight: 800; color: var(--accent); font-size: .95rem; margin-bottom: -6px; }
   .notebig { font-size: 2.6rem; font-weight: 800; line-height: 1.1; margin-top: 4px; }
@@ -450,7 +451,8 @@ function demoStore() {
 // Before the new rules are published, the teacher's data is still read from the old place private/_gitaar.
 const OWNER = "drumhof.gent@gmail.com";
 const LEGACY = ["private", "_gitaar"];
-const RULES_BLOCK = `    // Guitar app (drumhof.com/gitaar): everyone has their own folder; the teacher decides who may use it
+const RULES_BLOCK = `    // Guitar app (drumhof.com/gitaar): everyone has their own folder.
+    // Who may use it: the teacher, people the teacher added, and people who signed in via an invite link.
     function gitaarAllowed() {
       return request.auth != null && request.auth.token.email_verified == true
         && (isTeacher() || exists(/databases/$(database)/documents/gitaarAccess/$(request.auth.token.email.lower())));
@@ -460,8 +462,22 @@ const RULES_BLOCK = `    // Guitar app (drumhof.com/gitaar): everyone has their 
     }
     match /gitaarAccess/{email} {
       allow get: if request.auth != null && request.auth.token.email.lower() == email;
+      // joining with an invite link: only for your own e-mail, and only with a link that still exists
+      allow create: if request.auth != null && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() == email
+        && request.resource.data.keys().hasOnly(["added", "invite"])
+        && request.resource.data.invite is string
+        && exists(/databases/$(database)/documents/gitaarInvites/$(request.resource.data.invite));
+      allow read, write: if isTeacher();
+    }
+    match /gitaarInvites/{code} {
       allow read, write: if isTeacher();
     }`;
+const inviteCode = (() => {
+  const q = new URLSearchParams(location.search).get("invite");
+  try { if (q) localStorage.setItem("gitaar-invite", q); return q || localStorage.getItem("gitaar-invite"); } catch (e) { return q; }
+})();
+const randomCode = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(36).padStart(2, "0")).join("").slice(0, 20);
 async function firebaseStore() {
   const { initializeApp } = await import(FB + "firebase-app.js");
   const A = await import(FB + "firebase-auth.js");
@@ -519,14 +535,26 @@ async function firebaseStore() {
       await F.deleteDoc(fileRef(fid));
     },
     // Pick the folder for this account: "ok" | "rules" (teacher, new rules not published yet) | "denied"
-    async open(u) {
+    async open(u, joined) {
       const mine = ["gitaar", u.uid];
       try { await F.getDoc(F.doc(db, ...mine)); st.base = mine; st.legacy = false; }
       catch (e) {
         if (e.code !== "permission-denied") throw e;
         try { await F.getDoc(F.doc(db, ...LEGACY)); st.base = LEGACY; st.legacy = true; return "rules"; }
-        catch (e2) { if (e2.code === "permission-denied") return "denied"; throw e2; }
+        catch (e2) { if (e2.code !== "permission-denied") throw e2; }
+        // no access yet: came in with an invite link? then join with it
+        if (inviteCode && !joined) {
+          try {
+            await F.setDoc(F.doc(db, "gitaarAccess", (u.email || "").toLowerCase()), { added: Date.now(), invite: inviteCode });
+            try { localStorage.removeItem("gitaar-invite"); } catch (e3) {}
+            st.joined = true;
+            return this.open(u, true);
+          } catch (e3) { st.badInvite = true; }
+        }
+        return "denied";
       }
+      if (inviteCode) { try { localStorage.removeItem("gitaar-invite"); } catch (e) {} }
+      if (/[?&]invite=/.test(location.search)) history.replaceState(history.state, "", location.pathname + location.hash);
       // the teacher's data still in the old place? move it once (copy, check, then remove the old copy)
       try { await migrateLegacy(st, mine); } catch (e) { if (e.code !== "permission-denied") console.warn("verhuizen:", e); }
       return "ok";
@@ -563,43 +591,67 @@ async function migrateLegacy(st, to) {
   if (oldMeta.exists()) await F.deleteDoc(F.doc(db, ...LEGACY));
   t.remove(); toast("✓ Je gitaardata staat nu op de nieuwe plek.", 3500);
 }
-// 👥 Delen: who may use the app (only the teacher sees this)
+// 👥 Delen: an invite link (anyone who opens it and signs in gets their own app) + who has access (only the teacher sees this)
 async function shareScreen() {
   const { F, db } = store;
-  const link = location.origin + "/gitaar/";
-  const list = el("div");
-  const input = el("input", { type: "email", placeholder: "e-mailadres (Google-account), bv. naam@gmail.com" });
-  const draw = async () => {
+  const linkBox = el("div"), list = el("div");
+  const input = el("input", { type: "email", placeholder: "naam@gmail.com" });
+  const linkFor = code => location.origin + "/gitaar/?invite=" + code;
+  const send = async url => {
+    const msg = "Probeer mijn gitaar-oefenapp: " + url + " – log in met je Google-account, dan krijg je je eigen versie.";
+    if (navigator.share) { try { await navigator.share({ title: "Gitaar oefenen", text: msg }); return; } catch (e) { if (e.name === "AbortError") return; } }
+    try { await navigator.clipboard.writeText(msg); toast("Bericht met link gekopieerd: plak het in WhatsApp of een mail"); } catch (e) { prompt("Kopieer dit bericht:", msg); }
+  };
+  const newLink = async (old) => {
+    if (old && !confirm("Een nieuwe link maken? De huidige link werkt dan niet meer (wie al binnen is, blijft binnen).")) return;
+    try {
+      for (const d of old || []) await F.deleteDoc(d.ref);
+      await F.setDoc(F.doc(db, "gitaarInvites", randomCode()), { created: Date.now() });
+      drawLink();
+    } catch (e) { toast("Link maken mislukt: " + (e.code || e.message), 4000); }
+  };
+  async function drawLink() {
+    linkBox.textContent = "";
+    let inv = [];
+    try { inv = (await F.getDocs(F.collection(db, "gitaarInvites"))).docs; }
+    catch (e) { linkBox.append(el("p", { class: "hint" }, "Laden lukt niet (" + (e.code || e.message) + "). Zijn de nieuwe Firebase-regels gepubliceerd?")); return; }
+    if (!inv.length) {
+      linkBox.append(el("p", { class: "hint", style: "margin:0 0 8px" }, "Nog geen uitnodigingslink."),
+        el("button", { class: "primary", onclick: () => newLink() }, "🔗 Uitnodigingslink maken"));
+      return;
+    }
+    const url = linkFor(inv[0].id);
+    linkBox.append(el("div", { class: "invite" }, url),
+      el("div", { class: "row" }, el("button", { class: "primary", onclick: () => send(url) }, "📤 Link versturen"),
+        el("button", { class: "small ghost", onclick: () => newLink(inv) }, "Nieuwe link maken")));
+  }
+  async function drawPeople() {
     list.textContent = "";
     let docs = [];
-    try { docs = (await F.getDocs(F.collection(db, "gitaarAccess"))).docs; }
-    catch (e) { list.append(el("p", { class: "hint" }, "Lijst laden lukt niet (" + (e.code || e.message) + ").")); return; }
-    if (!docs.length) list.append(el("p", { class: "hint" }, "Nog niemand toegevoegd."));
-    docs.forEach(d => list.append(el("div", { class: "pdrow" }, el("div", { class: "grow" }, d.id),
+    try { docs = (await F.getDocs(F.collection(db, "gitaarAccess"))).docs; } catch (e) { return; }
+    if (!docs.length) list.append(el("p", { class: "hint", style: "margin:0" }, "Nog niemand."));
+    docs.forEach(d => list.append(el("div", { class: "pdrow" },
+      el("div", { class: "grow" }, d.id, el("div", { class: "hint", style: "margin:0" }, (d.data().invite ? "via de link" : "toegevoegd") + (d.data().added ? " · " + new Date(d.data().added).toLocaleDateString("nl-BE") : ""))),
       el("button", { class: "small ghost", onclick: async () => {
-        if (!confirm(d.id + " geen toegang meer geven? (Zijn of haar liedjes blijven bewaard.)")) return;
-        await F.deleteDoc(F.doc(db, "gitaarAccess", d.id)); draw();
+        if (!confirm(d.id + " geen toegang meer geven? (De liedjes blijven bewaard.)")) return;
+        await F.deleteDoc(F.doc(db, "gitaarAccess", d.id)); drawPeople();
       } }, "✕"))));
-  };
+  }
   const add = async () => {
     const em = input.value.trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return toast("Dat lijkt geen e-mailadres");
-    try { await F.setDoc(F.doc(db, "gitaarAccess", em), { added: Date.now() }); input.value = ""; draw(); toast("✓ " + em + " mag de app gebruiken"); }
+    try { await F.setDoc(F.doc(db, "gitaarAccess", em), { added: Date.now() }); input.value = ""; drawPeople(); toast("✓ " + em + " mag de app gebruiken"); }
     catch (e) { toast("Toevoegen mislukt: " + (e.code || e.message), 4000); }
   };
-  const msg = "Probeer mijn gitaar-oefenapp: " + link + " (log in met je Google-account " + "dat ik toegevoegd heb).";
   const ov = overlay("👥 Delen",
-    el("p", { class: "hint", style: "margin-top:0" }, "Voeg het Google-account (e-mailadres) van je broer of vrienden toe en stuur ze de link. " +
-      "Iedereen krijgt een eigen, lege app: jij ziet hun liedjes niet, zij de jouwe niet."),
-    el("div", { class: "row", style: "flex-wrap:nowrap;margin:0 0 10px" }, input, el("button", { class: "primary", onclick: add }, "+")),
-    list,
-    el("div", { class: "row" },
-      el("button", { onclick: async () => {
-        if (navigator.share) { try { await navigator.share({ title: "Gitaar oefenen", text: msg, url: link }); return; } catch (e) {} }
-        try { await navigator.clipboard.writeText(msg); toast("Bericht met link gekopieerd"); } catch (e) { prompt("Kopieer dit bericht:", msg); }
-      } }, "🔗 Link versturen"),
-      el("button", { onclick: () => ov.remove() }, "Sluiten")));
-  draw();
+    el("p", { class: "hint", style: "margin-top:0" }, "Stuur deze link naar je broer of vrienden. Wie hem opent en inlogt met Google, krijgt een eigen, lege app. " +
+      "Jij ziet hun liedjes niet, zij de jouwe niet. Zonder de link komt niemand binnen."),
+    linkBox,
+    el("p", { class: "label" }, "Wie heeft toegang"), list,
+    el("details", { style: "margin-top:12px" }, el("summary", { class: "hint", style: "cursor:pointer" }, "Of iemand toevoegen met e-mailadres"),
+      el("div", { class: "row", style: "flex-wrap:nowrap" }, input, el("button", { class: "small primary", onclick: add }, "+"))),
+    el("div", { class: "row" }, el("button", { onclick: () => ov.remove() }, "Sluiten")));
+  drawLink(); drawPeople();
 }
 // shown to the teacher while the new rules aren't published yet
 function rulesCard() {
@@ -2953,11 +3005,13 @@ songs = null;
         const how = await store.open(u);
         if (how === "denied") return screen(el("section", { class: "card" },
           el("p", { style: "margin-top:0" }, "Je bent ingelogd als ", el("b", null, u.email), ", maar dit account heeft nog geen toegang."),
-          el("p", { class: "hint" }, "Vraag aan de persoon die je de link stuurde om dit e-mailadres toe te voegen, en laad daarna opnieuw."),
+          el("p", { class: "hint" }, store.badInvite ? "Deze uitnodigingslink werkt niet meer. Vraag een nieuwe link aan wie je hem stuurde."
+            : "Open de uitnodigingslink die je kreeg (of vraag er een), en log daarna in."),
           el("div", { class: "row" }, el("button", { class: "primary", onclick: () => location.reload() }, "Opnieuw proberen"),
             el("button", { onclick: () => A.signOut(auth) }, "Ander account"), el("a", { class: "btn", href: "?demo" }, "Demo bekijken"))));
         needsRules = how === "rules";
         await reload();
+        if (store.joined) toast("Welkom! Dit is je eigen gitaar-app. Voeg je eerste liedje toe met + Toevoegen.", 5000);
       }
       catch (e) {
         if (e.code === "permission-denied") screen(el("p", { class: "error" }, "Geen toegang met " + u.email + "."),
