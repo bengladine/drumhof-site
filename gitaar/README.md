@@ -27,11 +27,13 @@ Ben's own guitar practice page. Not linked from the site, `noindex`.
     with record (`sections.main.best`, `runs`).
   - Fields: {kind, title, root, type, pos} or {kind, title, chords: ["G","C","Hendrix=x76780"], beats}.
   - ♯ Akkoorden · "schema" (progression): `prog` in roman numerals (I–VII, lowercase = minor, b/# before,
-    7 / maj7 / m7 / ° / sus after; presets in `PROGS`), `root` = key, `style` "open" (from the chord list, else barré) /
+    7 / maj7 / m7 / ° / sus after; 32 presets in `PROGS`, grouped by style; ø / m7b5 = half-diminished), `root` = key, `style` "open" (from the chord list, else barré) /
     "barre" (E- or A-shape) / "drieklank" (G-B-e triads, each one closest to the previous). Roman numeral above each chord.
   - 🎯 Noten op de hals (`kind` "noten"): "zoeken" = tap every <note> on an empty neck (frets 0–5/12/15), wrong taps show
     and play the note you hit, record per note in `sections.main.best`, time ladder (60/40/25 s) ticks itself;
-    "flits" = every t seconds a note (naturals or all 12, optionally with the string), answer shown + played at ¾ t.
+    "flits" = `prompt` "naam" / "beide" (name + sound) / "geluid" (ear training: sound only, name revealed after);
+    🎤 = the phone listens (getUserMedia, YIN pitch detection every 45 ms, same note 3 frames in a row, own sounds
+    ignored for ~1.4 s): right = green and straight to the next, score + average time; without the mic: every t seconds a note (naturals or all 12, optionally with the string), answer shown + played at ¾ t.
 - Sound: Karplus-Strong plucked strings (noise burst through a one-period delay line, generated per note and cached,
   pitch corrected with playbackRate to < 1 cent), through a compressor. Tap any chord diagram to hear it strummed,
   tap a note on a fretboard to hear that note; ▶ uses the same sound.
