@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Gitaar oefenen</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="img/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<meta name="theme-color" content="#f4f2ee">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Gitaar">
 <style>
   :root {
     --bg: #f4f2ee; --card: #fff; --ink: #1d1d1b; --muted: #6b6860;
@@ -278,7 +284,11 @@ async function firebaseStore() {
   const A = await import(FB + "firebase-auth.js");
   const F = await import(FB + "firebase-firestore.js");
   const fbApp = initializeApp(firebaseConfig);
-  const auth = A.getAuth(fbApp), db = F.getFirestore(fbApp);
+  const auth = A.getAuth(fbApp);
+  // offline copy of songs and PDFs on this device, so practising works without internet too
+  let db;
+  try { db = F.initializeFirestore(fbApp, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) }); }
+  catch (e) { db = F.getFirestore(fbApp); }
   const metaRef = F.doc(db, "private", "_gitaar");
   const songs = F.collection(db, "private", "_gitaar", "songs");
   const fileRef = fid => F.doc(db, "private", "_gitaar", "files", fid);
@@ -640,6 +650,7 @@ function listScreen() {
   app.className = "";
   put(app, el("div", { class: "top" },
     el("h1", { class: "grow" }, "🎸 Gitaar"),
+    installButton(),
     el("button", { class: "primary", onclick: () => songForm(null) }, "+ Toevoegen")));
   if (DEMO) app.append(el("p", { class: "sub" }, "Demo: alles blijft in deze browser."));
   app.append(streakCard());
@@ -663,6 +674,28 @@ function listScreen() {
   if (songsL.length) { app.append(el("p", { class: "label" }, "Liedjes")); songsL.forEach(s => app.append(itemRow(s))); }
   if (exL.length) { app.append(el("p", { class: "label" }, "Oefeningen")); exL.forEach(s => app.append(itemRow(s))); }
 }
+
+// ================= install as app =================
+// Chrome/Edge/Android: the browser's own install prompt. iPhone/iPad: no prompt exists, so show the steps.
+let installPrompt = null;
+const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installPrompt = e; if (current.screen === "list") route(); });
+window.addEventListener("appinstalled", () => { installPrompt = null; toast("Geïnstalleerd 🎸"); if (current.screen === "list") route(); });
+function installButton() {
+  if (standalone() || (!installPrompt && !isIOS)) return null;
+  return el("button", { class: "small", title: "Op je beginscherm zetten", onclick: async () => {
+    if (installPrompt) { installPrompt.prompt(); await installPrompt.userChoice.catch(() => {}); installPrompt = null; route(); return; }
+    const ov = overlay("Op je beginscherm zetten",
+      el("ol", { style: "padding-left:20px;margin:0 0 12px" },
+        el("li", null, "Open deze pagina in ", el("b", null, "Safari"), "."),
+        el("li", null, "Tik onderaan op ", el("b", null, "Deel"), " (vierkantje met pijltje omhoog)."),
+        el("li", null, "Kies ", el("b", null, "Zet op beginscherm"), " en tik op ", el("b", null, "Voeg toe"), "."),
+        el("li", null, "Open de app en log één keer opnieuw in.")),
+      el("button", { class: "primary", onclick: () => ov.remove() }, "Oké"));
+  } }, "📲 App");
+}
+if ("serviceWorker" in navigator && !DEMO) navigator.serviceWorker.register("sw.js").catch(e => console.warn("sw:", e));
 
 // ================= routing =================
 // #/ = list, #/oefen/<id>/<part> = practice screen. Phone/browser back goes back to the list,

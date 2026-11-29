@@ -1,0 +1,15 @@
+{
+  "id": "/gitaar/",
+  "name": "Gitaar oefenen",
+  "short_name": "Gitaar",
+  "start_url": "/gitaar/",
+  "scope": "/gitaar/",
+  "display": "standalone",
+  "background_color": "#f4f2ee",
+  "theme_color": "#2b7a78",
+  "icons": [
+    { "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "img/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -14,6 +14,9 @@ Ben's own guitar practice page. Not linked from the site, `noindex`.
   list at the same scroll position; long-press / ctrl-click opens a part in a new tab. The screen stays on (wake lock).
 - ⚙︎ Instellen per part: tempos, video start, PDF pages for this part (`2-3`), a note.
 - pdf.js 3.11.174 is self-hosted in `lib/` (loaded only when a PDF is shown).
+- Installable as its own app "Gitaar" (`manifest.webmanifest`, scope `/gitaar/`, icons in `img/`): 📲 App button on
+  Chrome/Android (browser prompt) and iPhone (steps for Safari → Zet op beginscherm). `sw.js` = network first, cached copy
+  offline; Firestore uses persistentLocalCache so songs and PDFs opened before also work without internet.
 - `?demo`: try it without signing in; everything stays in that browser.
 
 ## Data (Firebase, project drumhof-a1836)
