@@ -55,6 +55,10 @@ Ben's own guitar practice page. Not linked from the site, `noindex`.
 - Sound: Karplus-Strong plucked strings (noise burst through a one-period delay line, generated per note and cached,
   pitch corrected with playbackRate to < 1 cent), through a compressor. Tap any chord diagram to hear it strummed,
   tap a note on a fretboard to hear that note; ▶ uses the same sound.
+- **Visual metronome**: whenever a metronome / play-along runs (`metro.visual` {t0, bpm, bar}), a bar at the bottom
+  shows a wooden metronome whose pendulum is at the end of its swing on every click (angle = 26°·cos(π·beats), from
+  the audio clock minus output latency; the weight sits higher for slow tempos), a light that flashes on each beat
+  (orange on beat 1), the bpm, beat dots and ■ Stop. Note games don't show it.
 - ⚙︎ Instellen per part: tempos, video start, PDF pages for this part (`2-3`), a note.
 - pdf.js 3.11.174 is self-hosted in `lib/` (loaded only when a PDF is shown).
 - Installable as its own app "Gitaar" (`manifest.webmanifest`, scope `/gitaar/`, icons in `img/`): 📲 App button on
