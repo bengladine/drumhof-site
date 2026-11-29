@@ -131,6 +131,7 @@
   /* fretboard + chord diagrams */
   .fb-wrap { overflow-x: auto; }
   svg.fb { width: 100%; min-width: 320px; display: block; margin-top: 8px; }
+  svg.fb.hals { min-width: 760px; }
   svg.fb .fb-fret { stroke: #b9b3a6; stroke-width: 2; }
   svg.fb .fb-nut, svg.cd .fb-nut { stroke: var(--ink); stroke-width: 6; }
   svg.fb .fb-string, svg.cd .fb-string { stroke: #8a8478; }
@@ -218,9 +219,31 @@ const savePrefs = () => { try { localStorage.setItem("gitaar-prefs", JSON.string
 // Ultimate Guitar tabs have headings like [Intro], [Verse 1], [Riff 2]. Every heading starts a part.
 // Text before the first heading becomes "Begin"; no headings at all = one part "Heel het liedje".
 function cleanTab(t) {
-  return String(t || "").replace(/\r/g, "")
-    .replace(/\[\/?(ch|tab)\]/g, "")        // UG's own markup, when copied from the source
+  return unwrapTab(String(t || "").replace(/\r/g, "")
+    .replace(/\[\/?(ch|tab)\]/g, ""))       // UG's own markup, when copied from the source
     .replace(/\n{4,}/g, "\n\n\n").replace(/\s+$/, "");
+}
+// Copying a tab on a phone often breaks the long string lines: "e|----…" with the rest ("-----|")
+// on lines further down. A block of 4–7 string lines followed by just as many lines that look like
+// tab but have no string name = the broken-off ends; glue them back on.
+function unwrapTab(text) {
+  const L = text.split("\n");
+  const isStr = l => /^\s*[a-gA-G][#b]?\s*[|:]/.test(l);
+  const isRest = l => l.trim() !== "" && !isStr(l) && /^\s*[-|0-9hpbr\/\\~x()<>^.*]/i.test(l) && (l.match(/-/g) || []).length >= 2;
+  const out = [];
+  for (let i = 0; i < L.length;) {
+    let n = 0;
+    while (i + n < L.length && isStr(L[i + n])) n++;
+    if (n >= 4 && n <= 7) {
+      const rest = L.slice(i + n, i + 2 * n);
+      if (rest.length === n && rest.every(isRest)) {
+        for (let j = 0; j < n; j++) out.push(L[i + j].replace(/\s+$/, "") + rest[j].trim());
+        i += 2 * n; continue;
+      }
+    }
+    if (n) { out.push(...L.slice(i, i + n)); i += n; } else { out.push(L[i]); i++; }
+  }
+  return out.join("\n");
 }
 function parseSections(tab) {
   const lines = cleanTab(tab).split("\n");
@@ -634,7 +657,7 @@ function fretboard(d, notes, label) {
   const lo = hals || minF === 0 ? 0 : minF - 1, hi = hals ? 15 : Math.max(maxF, lo + 4);
   const W = hals ? 46 : 58, G = 26, L = 34, T = 14;
   const width = L + (hi - lo) * W + 12, height = T + 5 * G + 34;
-  const s = sv("svg", { viewBox: "0 0 " + width + " " + height, class: "fb", role: "img", "aria-label": scaleTitle(d) });
+  const s = sv("svg", { viewBox: "0 0 " + width + " " + height, class: "fb" + (hals ? " hals" : ""), role: "img", "aria-label": scaleTitle(d) });
   const x = f => L + (f - lo) * W, xc = f => f === 0 ? L - 16 : L + (f - lo - .5) * W, y = st => T + (5 - st) * G;
   [3, 5, 7, 9, 15].forEach(f => { if (f > lo && f <= hi) s.append(sv("circle", { cx: xc(f), cy: T + 2.5 * G, r: 5, class: "fb-mark" })); });
   if (12 > lo && 12 <= hi) [1.5, 3.5].forEach(k => s.append(sv("circle", { cx: xc(12), cy: T + k * G, r: 5, class: "fb-mark" })));
@@ -921,7 +944,7 @@ function drillForm(kind, item) {
     data.title = drillTitle(data);
     const id = s.id || slug(data.title).slice(0, 40) + "-" + rid().slice(0, 4);
     if (!s.id) { data.created = Date.now(); data.sections = { main: { pin: true } }; }
-    try { await store.saveSong(id, data); openSongs.add(id); ov.remove(); await reload(); toast(s.id ? "Opgeslagen" : "Toegevoegd aan ‘Nu oefenen’"); }
+    try { await store.saveSong(id, data); ov.remove(); await reload(); toast(s.id ? "Opgeslagen" : "Toegevoegd aan ‘Nu oefenen’"); }
     catch (e) { toast("Opslaan mislukt: " + (e.code || e.message)); }
   };
   const del = async () => {
@@ -943,7 +966,8 @@ function practiceScreen(song, sec) {
   const ticks = st.ticks || [];
   const chips = [song.tuning, song.capo ? "Capo " + song.capo : null].filter(Boolean);
   const drill = isDrill(song) ? drillCards(song, sec) : null;
-  const pins = pinnedParts();
+  // ← / → only between pinned parts of this same song (not to other songs or exercises)
+  const pins = pinnedParts().filter(([s]) => s.id === song.id);
   const idx = pins.findIndex(([s, x]) => s.id === song.id && x.key === sec.key);
   app.className = "wide";
 
@@ -1004,8 +1028,8 @@ function practiceScreen(song, sec) {
   const videoCard = vid ? el("section", { class: "card" }, el("p", { class: "label" }, "Video"), vid) : null;
 
   const nav = pins.length > 1 && idx >= 0 ? el("div", { class: "nextnav" },
-    idx > 0 ? el("a", { class: "btn small", href: practiceHref(...pins[idx - 1]), onclick: replaceNav }, "← " + pins[idx - 1][1].title) : el("span"),
-    idx < pins.length - 1 ? el("a", { class: "btn small", href: practiceHref(...pins[idx + 1]), onclick: replaceNav }, pins[idx + 1][1].title + " →") : el("span")) : null;
+    idx > 0 ? el("a", { class: "btn small", href: practiceHref(...pins[idx - 1]), onclick: replaceNav }, "← Vorig stuk: " + pins[idx - 1][1].title) : el("span"),
+    idx < pins.length - 1 ? el("a", { class: "btn small", href: practiceHref(...pins[idx + 1]), onclick: replaceNav }, "Volgend stuk: " + pins[idx + 1][1].title + " →") : el("span")) : null;
 
   if (drill) put(app, head, intro, drill.cards, steps, drill.after || [], nav);
   else put(app, head, intro, tabCard, filesBlock(song, st.pages), steps, videoCard, nav);
