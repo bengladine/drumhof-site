@@ -116,7 +116,7 @@
   .sheet { max-width: 680px; margin: 0 auto; background: var(--bg); border-radius: var(--radius); padding: 16px; }
   .sheet h2 { margin: 0 0 12px; font-size: 1.2rem; }
   .field { display: block; margin-bottom: 10px; font-size: .9rem; font-weight: 700; color: var(--muted); }
-  .field input, .field textarea { display: block; width: 100%; margin-top: 4px; font: inherit; color: var(--ink); font-weight: 400;
+  .field input, .field textarea, .field select { display: block; width: 100%; margin-top: 4px; font: inherit; color: var(--ink); font-weight: 400;
            padding: 9px 10px; border: 2px solid var(--line); border-radius: 10px; background: #fff; }
   .field textarea { font: 13px/1.35 ui-monospace, Menlo, Consolas, monospace; min-height: 220px; white-space: pre; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -127,6 +127,40 @@
   .filelist li { display: flex; align-items: center; gap: 8px; background: #fff; border-radius: 10px; padding: 6px 10px; margin-bottom: 6px; font-weight: 400; color: var(--ink); }
   .filelist li span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .hint { color: var(--muted); font-size: .85rem; margin: 4px 0 10px; font-weight: 400; }
+  .field select { appearance: auto; }
+  /* fretboard + chord diagrams */
+  .fb-wrap { overflow-x: auto; }
+  svg.fb { width: 100%; min-width: 320px; display: block; margin-top: 8px; }
+  svg.fb .fb-fret { stroke: #b9b3a6; stroke-width: 2; }
+  svg.fb .fb-nut, svg.cd .fb-nut { stroke: var(--ink); stroke-width: 6; }
+  svg.fb .fb-string, svg.cd .fb-string { stroke: #8a8478; }
+  svg.cd .fb-fret { stroke: #b9b3a6; stroke-width: 1.5; }
+  svg.fb .fb-mark { fill: #e3dfd6; }
+  svg.fb .fb-sname, svg.fb .fb-num { fill: var(--muted); font: 600 13px system-ui, sans-serif; }
+  svg.fb .fb-dot circle { fill: var(--ink); transition: fill .08s; }
+  svg.fb .fb-dot.open circle { fill: #fff; stroke: var(--ink); stroke-width: 2; }
+  svg.fb .fb-dot.open text { fill: var(--ink); }
+  svg.fb .fb-dot.root circle { fill: var(--pin); stroke: none; }
+  svg.fb .fb-dot.blue circle { fill: var(--ok); }
+  svg.fb .fb-dot text { fill: #fff; font: 700 11px system-ui, sans-serif; }
+  svg.fb .fb-dot.hit circle { fill: #f2b705; stroke: var(--ink); stroke-width: 2; }
+  svg.fb .fb-dot.hit text { fill: var(--ink); }
+  .chords { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+  .chord { width: calc((100% - 20px) / 3); max-width: 130px; border-radius: 12px; padding: 4px; border: 3px solid transparent; transition: border-color .08s, background .08s; }
+  .chord.now { border-color: var(--accent); background: #e4f1f0; }
+  svg.cd { width: 100%; display: block; }
+  svg.cd .cd-name { font: 800 15px system-ui, sans-serif; fill: var(--ink); }
+  svg.cd .cd-base { font: 600 11px system-ui, sans-serif; fill: var(--muted); }
+  svg.cd .cd-dot { fill: var(--ink); }
+  svg.cd .cd-open { fill: none; stroke: var(--ink); stroke-width: 1.6; }
+  svg.cd .cd-x { font: 700 13px system-ui, sans-serif; fill: var(--muted); }
+  .beats { display: inline-flex; gap: 6px; }
+  .beats i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--accent); display: inline-block; }
+  .beats i.f { background: var(--accent); }
+  .timer { font-size: 1rem; color: var(--muted); font-weight: 700; }
+  .bigcount { font-size: 3.4rem; font-weight: 800; line-height: 1.1; }
+  button.plus { width: 100%; justify-content: center; padding: 22px; font-size: 1.4rem; background: var(--accent); border-color: var(--accent); color: #fff; }
+  .chip.ok { background: #dff3e7; color: #1f6e40; font-weight: 700; }
   .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--ink); color: #fff;
            padding: 10px 16px; border-radius: 12px; z-index: 20; max-width: 90vw; }
   .empty { color: var(--muted); }
@@ -221,6 +255,7 @@ function parseSections(tab) {
 }
 // Parts of an item. Only a PDF/photo and no tab text? Then the whole thing is one part.
 function partsOf(item) {
+  if (item.kind === "toonladder" || item.kind === "akkoorden") return [{ key: "main", title: item.title, text: "" }];
   const p = parseSections(item.tab);
   if (!p.length && (item.files || []).length) {
     return [{ key: "geheel", title: item.kind === "oefening" ? "Heel de oefening" : "Heel het liedje", text: "" }];
@@ -267,7 +302,9 @@ function demoStore() {
   const read = () => { try { return JSON.parse(localStorage.getItem(K)) || null; } catch (e) { return null; } };
   const write = d => { try { localStorage.setItem(K, JSON.stringify(d)); } catch (e) {} };
   let d = read();
-  if (!d) { d = { meta: { days: [] }, songs: { voorbeeld: exampleSong() } }; write(d); }
+  if (!d) { d = { meta: { days: [] }, songs: { voorbeeld: exampleSong(),
+    "am-pent": { kind: "toonladder", root: "A", type: "pentmin", pos: "1", title: "A pentatonisch mineur · positie 1", created: 2, updated: 2, sections: { main: { pin: true } } },
+    "g-c-d": { kind: "akkoorden", chords: ["G", "C", "D"], beats: 4, title: "G – C – D wisselen", created: 3, updated: 3, sections: { main: {} } } } }; write(d); }
   return {
     async load() { return { meta: d.meta, songs: Object.entries(d.songs).map(([id, s]) => Object.assign({ id }, s)) }; },
     async saveSong(id, s) { d.songs[id] = Object.assign({}, d.songs[id], s); write(d); },
@@ -388,7 +425,7 @@ function defaultTempos(song) {
   return [...new Set([Math.round(b * .6 / 5) * 5, Math.round(b * .8 / 5) * 5, b])];
 }
 const temposOf = (song, key) => { const st = secState(song, key); return st.tempos && st.tempos.length ? st.tempos : defaultTempos(song); };
-const kicker = s => s.kind === "oefening" ? ["Oefening", s.artist].filter(Boolean).join(" · ") : (s.artist ? s.artist + " – " : "") + s.title;
+const kicker = s => s.kind === "toonladder" ? "Toonladder" : s.kind === "akkoorden" ? "Akkoorden" : s.kind === "oefening" ? ["Oefening", s.artist].filter(Boolean).join(" · ") : (s.artist ? s.artist + " – " : "") + s.title;
 const practiceHref = (s, sec) => "#/oefen/" + encodeURIComponent(s.id) + "/" + encodeURIComponent(sec.key);
 function pinnedParts() {
   const out = [];
@@ -498,26 +535,429 @@ async function showFile(f, slot, pages) {
   }
 }
 
+// ================= scales & chords (generated, nothing to paste) =================
+const NOTES_S = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+const NOTES_F = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
+const ROOTS = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
+const pcOf = n => NOTES_S.includes(n) ? NOTES_S.indexOf(n) : NOTES_F.indexOf(n);
+const mod12 = x => ((x % 12) + 12) % 12;
+const SCALES = {
+  majeur:  { name: "majeur", iv: [0, 2, 4, 5, 7, 9, 11] },
+  mineur:  { name: "mineur", iv: [0, 2, 3, 5, 7, 8, 10], minor: true },
+  pentmin: { name: "pentatonisch mineur", iv: [0, 3, 5, 7, 10], minor: true },
+  pentmaj: { name: "pentatonisch majeur", iv: [0, 2, 4, 7, 9] },
+  blues:   { name: "blues", iv: [0, 3, 5, 7, 10], blue: 6, minor: true },
+  harmmin: { name: "harmonisch mineur", iv: [0, 2, 3, 5, 7, 8, 11], minor: true },
+  dorisch: { name: "dorisch", iv: [0, 2, 3, 5, 7, 9, 10], minor: true },
+  mixo:    { name: "mixolydisch", iv: [0, 2, 4, 5, 7, 9, 10] }
+};
+const IVNAME = ["1", "b2", "2", "b3", "3", "4", "b5", "5", "b6", "6", "b7", "7"];
+const OPEN = [40, 45, 50, 55, 59, 64];          // low E → high e (MIDI)
+const STR = ["E", "A", "D", "G", "B", "e"];
+const noteName = (root, type, pc) => {
+  const flat = /b/.test(root) || (SCALES[type].minor ? ["D", "G", "C", "F"] : ["F"]).includes(root);
+  return (flat ? NOTES_F : NOTES_S)[mod12(pc)];
+};
+
+// One position = 2 notes per string (pentatonic/blues: the 5 standard boxes) or 3 per string (7-note scales),
+// starting on scale degree <pos> on the low E string. "oct" = one octave from the root, "hals" = all notes, frets 0-15.
+function scaleNotes(root, type, pos) {
+  const sc = SCALES[type], r = pcOf(root), iv = sc.iv;
+  const deg = p => mod12(p - r);
+  if (pos === "hals") {
+    const out = [];
+    OPEN.forEach((o, s) => { for (let f = 0; f <= 15; f++) { const d = deg(o + f); if (iv.includes(d) || d === sc.blue) out.push({ s, f, p: o + f, d }); } });
+    return out;
+  }
+  const k = iv.length >= 7 ? 3 : 2;
+  const start = pos === "oct" ? 0 : (+pos - 1) % iv.length;
+  for (const shift of [0, 12]) {
+    let p = OPEN[0] + mod12(r + iv[start] - OPEN[0]) + shift, ok = true;
+    const out = [];
+    for (let s = 0; s < 6 && ok; s++) for (let j = 0; j < k; j++) {
+      const f = p - OPEN[s];
+      if (f < 0) { ok = false; break; }
+      out.push({ s, f, p, d: deg(p) });
+      do p++; while (!iv.includes(deg(p)));
+    }
+    if (!ok) continue;
+    if (sc.blue != null) {           // blues: add the b5 wherever it falls inside the box
+      const lo = Math.min(...out.map(n => n.f)), hi = Math.max(...out.map(n => n.f));
+      OPEN.forEach((o, s) => { for (let f = lo; f <= hi; f++) if (deg(o + f) === sc.blue && !out.some(n => n.p === o + f)) {
+        const mine = out.filter(n => n.s === s);
+        if (mine.length && o + f > Math.min(...mine.map(n => n.p)) && o + f < Math.max(...mine.map(n => n.p)) + 3) out.push({ s, f, p: o + f, d: sc.blue });
+      } });
+    }
+    out.sort((a, b) => a.p - b.p);
+    if (pos === "oct") return out.filter(n => n.p <= out[0].p + 12);
+    return out;
+  }
+  return [];
+}
+function positionOptions(root, type) {
+  const n = SCALES[type].iv.length, opts = [["oct", "1 octaaf (beginner)"]];
+  for (let i = 1; i <= n; i++) {
+    const notes = scaleNotes(root, type, String(i));
+    if (!notes.length) continue;
+    const lo = Math.min(...notes.map(x => x.f)), hi = Math.max(...notes.map(x => x.f));
+    opts.push([String(i), "Positie " + i + " · fret " + lo + "–" + hi]);
+  }
+  opts.push(["hals", "Hele hals (fret 0–15)"]);
+  return opts;
+}
+const posLabel = (root, type, pos) => (positionOptions(root, type).find(o => o[0] === pos) || [, ""])[1].replace(/ \(beginner\)/, "");
+const scaleTitle = d => d.root + " " + SCALES[d.type].name + (d.pos === "hals" ? " · hele hals" : d.pos === "oct" ? " · 1 octaaf" : " · positie " + d.pos);
+
+// tab of the scale up and down (as text, like a printed exercise)
+function scaleTab(notes) {
+  if (!notes.length) return "";
+  const seq = notes.concat(notes.slice(0, -1).reverse());
+  const rows = [];
+  for (let i = 0; i < seq.length; i += 16) {
+    const part = seq.slice(i, i + 16);
+    rows.push([5, 4, 3, 2, 1, 0].map(s => STR[s] + "|-" + part.map(n => (n.s === s ? String(n.f) : "").padEnd(2, "-") + "-").join("") + "|").join("\n"));
+  }
+  return rows.join("\n\n");
+}
+
+const SVGNS = "http://www.w3.org/2000/svg";
+function sv(tag, attrs, ...kids) {
+  const n = document.createElementNS(SVGNS, tag);
+  for (const k in attrs || {}) n.setAttribute(k, attrs[k]);
+  kids.forEach(k => k != null && n.append(typeof k === "string" ? document.createTextNode(k) : k));
+  return n;
+}
+// Fretboard: high e on top (like tab). Returns { svg, hit(note) } to light up the note being played.
+function fretboard(d, notes, label) {
+  const hals = d.pos === "hals";
+  const minF = Math.min(...notes.map(n => n.f)), maxF = Math.max(...notes.map(n => n.f));
+  const lo = hals || minF === 0 ? 0 : minF - 1, hi = hals ? 15 : Math.max(maxF, lo + 4);
+  const W = hals ? 46 : 58, G = 26, L = 34, T = 14;
+  const width = L + (hi - lo) * W + 12, height = T + 5 * G + 34;
+  const s = sv("svg", { viewBox: "0 0 " + width + " " + height, class: "fb", role: "img", "aria-label": scaleTitle(d) });
+  const x = f => L + (f - lo) * W, xc = f => f === 0 ? L - 16 : L + (f - lo - .5) * W, y = st => T + (5 - st) * G;
+  [3, 5, 7, 9, 15].forEach(f => { if (f > lo && f <= hi) s.append(sv("circle", { cx: xc(f), cy: T + 2.5 * G, r: 5, class: "fb-mark" })); });
+  if (12 > lo && 12 <= hi) [1.5, 3.5].forEach(k => s.append(sv("circle", { cx: xc(12), cy: T + k * G, r: 5, class: "fb-mark" })));
+  for (let f = lo; f <= hi; f++) s.append(sv("line", { x1: x(f), x2: x(f), y1: T, y2: T + 5 * G, class: f === 0 ? "fb-nut" : "fb-fret" }));
+  for (let st = 0; st < 6; st++) {
+    s.append(sv("line", { x1: L - (lo === 0 ? 26 : 0), x2: x(hi), y1: y(st), y2: y(st), class: "fb-string", "stroke-width": 1 + (5 - st) * .35 }));
+    s.append(sv("text", { x: 8, y: y(st) + 5, class: "fb-sname" }, STR[st]));
+  }
+  for (let f = Math.max(lo, 0) + (lo === 0 ? 1 : 1); f <= hi; f++) s.append(sv("text", { x: xc(f), y: T + 5 * G + 26, class: "fb-num", "text-anchor": "middle" }, String(f)));
+  const dots = {};
+  notes.forEach(n => {
+    const txt = label === "interval" ? IVNAME[n.d] : label === "noot" ? noteName(d.root, d.type, n.p) : "";
+    const g = sv("g", { class: "fb-dot" + (n.d === 0 ? " root" : n.d === SCALES[d.type].blue ? " blue" : "") + (n.f === 0 ? " open" : "") },
+      sv("circle", { cx: xc(n.f), cy: y(n.s), r: 11 }),
+      txt ? sv("text", { x: xc(n.f), y: y(n.s) + 4.5, "text-anchor": "middle" }, txt) : null);
+    dots[n.s + ":" + n.f] = g;
+    s.append(g);
+  });
+  let last = null;
+  return { svg: s, hit: n => { if (last) last.classList.remove("hit"); last = n ? dots[n.s + ":" + n.f] : null; if (last) last.classList.add("hit"); } };
+}
+
+// ---- chords ----
+const CHORD_GROUPS = [
+  ["Open majeur", { C: "x32010", D: "xx0232", E: "022100", G: "320003", A: "x02220" }],
+  ["Open mineur", { Am: "x02210", Dm: "xx0231", Em: "022000" }],
+  ["7-akkoorden", { A7: "x02020", B7: "x21202", C7: "x32310", D7: "xx0212", E7: "020100", G7: "320001" }],
+  ["maj7 / m7", { Cmaj7: "x32000", Dmaj7: "xx0222", Fmaj7: "xx3210", Amaj7: "x02120", Am7: "x02010", Dm7: "xx0211", Em7: "022030" }],
+  ["sus / add", { Asus2: "x02200", Asus4: "x02230", Dsus2: "xx0230", Dsus4: "xx0233", Esus4: "022200", Cadd9: "x32033" }],
+  ["Barré", { F: "133211", Bb: "x13331", B: "x24442", Bm: "x24432", Cm: "x35543", "F#m": "244222", Gm: "355333", "C#m": "x46654" }],
+  ["Powerchords", { E5: "022xxx", F5: "133xxx", G5: "355xxx", A5: "x022xx", C5: "x355xx", D5: "xx023x" }]
+];
+const CHORDS = Object.assign({}, ...CHORD_GROUPS.map(g => g[1]));
+// "C" or a custom "Hendrix=x76780" → { name, frets: ["x",3,2,0,1,0] }
+function chordOf(c) {
+  const [name, shape] = c.includes("=") ? c.split("=") : [c, CHORDS[c]];
+  if (!shape) return null;
+  const frets = (shape.length === 6 ? shape.split("") : shape.split(/[\s,.-]+/)).map(v => /x/i.test(v) ? "x" : +v);
+  return frets.length === 6 && frets.every(v => v === "x" || v >= 0) ? { name, frets } : null;
+}
+function chordDiagram(ch) {
+  const used = ch.frets.filter(f => f !== "x" && f > 0);
+  const maxF = used.length ? Math.max(...used) : 0, minF = used.length ? Math.min(...used) : 0;
+  const base = maxF > 4 ? minF : 1;
+  const W = 18, L = 22, T = 40, H = 22, rows = 5;
+  const s = sv("svg", { viewBox: "0 0 " + (L + 5 * W + 22) + " " + (T + rows * H + 10), class: "cd", role: "img", "aria-label": ch.name });
+  s.append(sv("text", { x: L + 2.5 * W, y: 16, "text-anchor": "middle", class: "cd-name" }, ch.name));
+  s.append(sv("line", { x1: L, x2: L + 5 * W, y1: T, y2: T, class: base === 1 ? "fb-nut" : "fb-fret" }));
+  for (let r = 1; r <= rows; r++) s.append(sv("line", { x1: L, x2: L + 5 * W, y1: T + r * H, y2: T + r * H, class: "fb-fret" }));
+  for (let i = 0; i < 6; i++) s.append(sv("line", { x1: L + i * W, x2: L + i * W, y1: T, y2: T + rows * H, class: "fb-string" }));
+  if (base > 1) s.append(sv("text", { x: L + 5 * W + 6, y: T + H * .7, class: "cd-base" }, base + "fr"));
+  // barre: the lowest fret held on 3+ strings, from the first such string to the high e
+  const bar = base > 1 || minF > 0 ? minF : 0;
+  const barStr = bar ? ch.frets.map((f, i) => f === bar ? i : -1).filter(i => i >= 0) : [];
+  if (bar && barStr.length >= 3 && ch.frets[5] === bar) {
+    const a = barStr[0], yy = T + (bar - base + .5) * H;
+    s.append(sv("rect", { x: L + a * W - 7, y: yy - 7, width: (5 - a) * W + 14, height: 14, rx: 7, class: "cd-dot" }));
+  }
+  ch.frets.forEach((f, i) => {
+    const xx = L + i * W;
+    if (f === "x") s.append(sv("text", { x: xx, y: T - 5, "text-anchor": "middle", class: "cd-x" }, "×"));
+    else if (f === 0) s.append(sv("circle", { cx: xx, cy: T - 10, r: 5, class: "cd-open" }));
+    else s.append(sv("circle", { cx: xx, cy: T + (f - base + .5) * H, r: 7, class: "cd-dot" }));
+  });
+  return s;
+}
+
+// ---- sound: a plucked string (simple synth) + click, scheduled on the audio clock ----
+function ensureAudio() { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); return audio; }
+function pluck(t, midi, vol, dur) {
+  dur = dur || 1.4;
+  const o = audio.createOscillator(), g = audio.createGain(), fl = audio.createBiquadFilter();
+  o.type = "triangle"; o.frequency.value = 440 * Math.pow(2, (midi - 69) / 12);
+  fl.type = "lowpass"; fl.frequency.setValueAtTime(3500, t); fl.frequency.exponentialRampToValueAtTime(500, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || .3, t + .005); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(fl).connect(g).connect(audio.destination); o.start(t); o.stop(t + dur + .05);
+}
+function click(t, accent) {
+  const o = audio.createOscillator(), g = audio.createGain();
+  o.frequency.value = accent ? 1500 : 1000;
+  g.gain.setValueAtTime(.35, t); g.gain.exponentialRampToValueAtTime(0.001, t + .05);
+  o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .06);
+}
+// Runs onStep(i, time) for every step (stepsPerBeat per beat) until stopped; shares the metronome's on/off.
+function startSeq(bpm, stepsPerBeat, onStep, onStop) {
+  stopMetronome();
+  ensureAudio();
+  let next = audio.currentTime + 0.12, i = 0;
+  const timers = [];
+  const later = (t, fn) => timers.push(setTimeout(fn, Math.max(0, (t - audio.currentTime) * 1000)));
+  const tick = () => { while (next < audio.currentTime + 0.2) { onStep(i, next, later); next += 60 / bpm / stepsPerBeat; i++; } };
+  tick();
+  metro = { bpm, timer: setInterval(tick, 40), onStop: () => { timers.forEach(clearTimeout); onStop && onStop(); } };
+}
+
+const isDrill = s => s.kind === "toonladder" || s.kind === "akkoorden";
+const drillTitle = d => d.kind === "toonladder" ? scaleTitle(d) : (d.chords || []).map(c => c.split("=")[0]).join(" – ") + " wisselen";
+
+// Practice screen content for a scale or chord drill. Returns cards + what the ▶ tempo buttons do.
+function drillCards(item, sec) {
+  const st = secState(item, sec.key);
+  if (item.kind === "toonladder") {
+    const notes = scaleNotes(item.root, item.type, item.pos);
+    const box = el("div", { class: "fb-wrap" });
+    let fb = null;
+    const labels = { noot: "Noten", interval: "Intervallen", geen: "Geen namen" };
+    const lblBtn = el("button", { class: "small" });
+    const draw = () => {
+      fb = fretboard(item, notes, prefs.fbLabel || "noot");
+      box.textContent = ""; box.append(fb.svg);
+      lblBtn.textContent = "🏷 " + labels[prefs.fbLabel || "noot"];
+    };
+    lblBtn.onclick = () => { const k = Object.keys(labels); prefs.fbLabel = k[(k.indexOf(prefs.fbLabel || "noot") + 1) % k.length]; savePrefs(); draw(); };
+    draw();
+    const iv = SCALES[item.type].iv.concat(SCALES[item.type].blue != null ? [SCALES[item.type].blue] : []).sort((a, b) => a - b);
+    const cards = [
+      el("section", { class: "card" },
+        el("div", { class: "row", style: "margin:0;justify-content:space-between" }, el("span", { class: "label", style: "margin:0" }, "Hals"), lblBtn),
+        box,
+        el("p", { class: "hint", style: "margin-top:8px" },
+          "Noten: " + iv.map(d => noteName(item.root, item.type, pcOf(item.root) + d) + " (" + IVNAME[d] + ")").join(" · ") +
+          ". Rood = grondtoon" + (SCALES[item.type].blue != null ? ", groen = blue note" : "") + ".")),
+      item.pos !== "hals" ? el("section", { class: "card" }, el("p", { class: "label" }, "Tab · op en neer"), el("pre", { class: "tab" }, scaleTab(notes))) : null
+    ];
+    const seq = notes.length > 1 ? notes.concat(notes.slice(1, -1).reverse()) : notes;
+    const play = (t, btn) => {
+      if (item.pos === "hals") { startMetronome(t, () => btn.classList.remove("on")); btn.classList.add("on"); return; }
+      startSeq(t, 2, (i, time, later) => {
+        const n = seq[i % seq.length];
+        pluck(time, n.p, .32, 60 / t);
+        if (i % 2 === 0) click(time, i % 8 === 0);
+        later(time, () => fb && fb.hit(n));
+      }, () => { btn.classList.remove("on"); fb && fb.hit(null); });
+      btn.classList.add("on");
+    };
+    return { cards, play, playLabel: item.pos === "hals" ? "🥁" : "▶",
+             hint: item.pos === "hals" ? "🥁 = metronoom" : "▶ = speelt de toonladder op en neer (achtsten)" };
+  }
+
+  // chords
+  const chords = (item.chords || []).map(chordOf).filter(Boolean);
+  const beats = +item.beats || 4;
+  const grid = el("div", { class: "chords" });
+  const cells = chords.map(c => { const cell = el("div", { class: "chord" }); cell.append(chordDiagram(c)); grid.append(cell); return cell; });
+  const beatBox = el("div", { class: "beats" });
+  for (let b = 0; b < beats; b++) beatBox.append(el("i"));
+  const mark = (ci, b) => {
+    cells.forEach((c, i) => c.classList.toggle("now", i === ci));
+    [...beatBox.children].forEach((x, i) => x.classList.toggle("f", i === b));
+  };
+  const play = (t, btn) => {
+    startSeq(t, 1, (i, time, later) => {
+      const ci = Math.floor(i / beats) % chords.length, b = i % beats;
+      click(time, b === 0);
+      if (b === 0) chords[ci].frets.forEach((f, s) => { if (f !== "x") pluck(time + s * .022, OPEN[s] + f, .16, 60 / t * beats); });
+      later(time, () => mark(ci, b));
+    }, () => { btn.classList.remove("on"); mark(-1, -1); });
+    btn.classList.add("on");
+  };
+
+  // one-minute changes: how many clean changes in 60 seconds
+  const runs = st.runs || [], best = st.best || 0;
+  const oneMin = el("section", { class: "card" });
+  const drawOneMin = () => {
+    oneMin.textContent = "";
+    put(oneMin, el("p", { class: "label" }, "1 minuut wisselen"),
+      el("p", { class: "hint", style: "margin-top:0" }, "Wissel zo vaak je kan tussen " + chords.map(c => c.name).join(" en ") +
+        " in 60 seconden. Tik bij elke goede wissel op +1."),
+      el("div", { class: "row" },
+        el("button", { class: "primary", onclick: startOneMin }, "⏱ Start"),
+        best ? el("span", { class: "chip ok" }, "Record: " + best) : null,
+        runs.length ? el("span", { class: "hint", style: "margin:0" }, "Laatste: " + runs.slice(-5).map(r => r.n).join(", ")) : null));
+  };
+  function startOneMin() {
+    stopMetronome();
+    let n = 0, left = 60;
+    const count = el("div", { class: "bigcount" }, "0");
+    const time = el("div", { class: "timer" }, "1:00");
+    const plus = el("button", { class: "plus", onclick: () => { n++; count.textContent = n; } }, "+1 wissel");
+    oneMin.textContent = "";
+    put(oneMin, el("p", { class: "label" }, "1 minuut wisselen"), time, count, plus,
+      el("button", { class: "small ghost", style: "margin-top:8px", onclick: () => { clearInterval(iv); drawOneMin(); } }, "Stoppen"));
+    ensureAudio(); click(audio.currentTime + .05, true);
+    const iv = setInterval(() => {
+      left--; time.textContent = "0:" + pad(left);
+      if (left > 0) return;
+      clearInterval(iv);
+      ensureAudio(); click(audio.currentTime + .05, true); click(audio.currentTime + .3, true);
+      const nb = Math.max(best, n);
+      toast(n > best && best ? "🎉 Nieuw record: " + n + "!" : n + " wissels in 1 minuut", 3500);
+      setSec(item, sec.key, { runs: runs.concat([{ at: todayKey, n }]).slice(-20), best: nb });
+    }, 1000);
+  }
+  drawOneMin();
+
+  const cards = [
+    el("section", { class: "card" },
+      el("div", { class: "row", style: "margin:0;justify-content:space-between" }, el("span", { class: "label", style: "margin:0" }, "Akkoorden"), beatBox),
+      grid,
+      el("p", { class: "hint", style: "margin-top:8px" }, "Elk akkoord " + beats + " tel" + (beats > 1 ? "len" : "") + ". × = niet aanslaan, ○ = open snaar.")),
+  ];
+  return { cards, after: chords.length > 1 ? [oneMin] : [], play, playLabel: "▶", hint: "▶ = metronoom, wisselt elke " + beats + " tellen" };
+}
+
+// List view of a drill (inside its row)
+function drillView(item) {
+  const body = el("div", { class: "song-body" });
+  const sec = partsOf(item)[0], st = secState(item, sec.key);
+  let preview;
+  if (item.kind === "toonladder") preview = fretboard(item, scaleNotes(item.root, item.type, item.pos), "noot").svg;
+  else { preview = el("div", { class: "chords" }); (item.chords || []).map(chordOf).filter(Boolean).forEach(c => preview.append(el("div", { class: "chord" }, chordDiagram(c)))); }
+  put(body, el("div", { class: "fb-wrap" }, preview),
+    el("div", { class: "row" },
+      el("a", { class: "btn small primary", href: practiceHref(item, sec) }, "▶ Oefen"),
+      el("button", { class: "small" + (st.pin ? " pin-on" : ""), onclick: () => setSec(item, sec.key, { pin: !st.pin, done: st.pin ? st.done : false }) },
+        st.pin ? "📌 Aan het oefenen" : "📌 Vastzetten"),
+      el("button", { class: "small", onclick: () => drillForm(item.kind, item) }, "✏️ Bewerken")));
+  return body;
+}
+
+// New / edit a scale or chord drill
+function drillForm(kind, item) {
+  const s = item || {};
+  const sel = (opts, val) => { const x = el("select"); opts.forEach(([v, t]) => x.append(el("option", { value: v, selected: v === val }, t))); return x; };
+  const preview = el("div", { class: "fb-wrap", style: "margin:4px 0 12px" });
+  let read;
+  const content = [];
+  if (kind === "toonladder") {
+    const root = sel(ROOTS.map(r => [r, r]), s.root || "A");
+    const type = sel(Object.entries(SCALES).map(([k, v]) => [k, v.name]), s.type || "pentmin");
+    const pos = el("select");
+    const fillPos = keep => {
+      const v = keep ? pos.value : (pos.value || s.pos || "1");
+      pos.textContent = "";
+      positionOptions(root.value, type.value).forEach(([k, t]) => pos.append(el("option", { value: k, selected: k === v }, t)));
+      if (!pos.value) pos.value = "1";
+    };
+    const draw = () => {
+      const d = { root: root.value, type: type.value, pos: pos.value };
+      preview.textContent = ""; preview.append(fretboard(d, scaleNotes(d.root, d.type, d.pos), "noot").svg);
+    };
+    root.onchange = type.onchange = () => { fillPos(true); draw(); };
+    pos.onchange = draw;
+    pos.value = s.pos || "1"; fillPos(false); if (s.pos) pos.value = s.pos; draw();
+    content.push(el("div", { class: "grid3" }, field("Grondtoon", root), field("Toonladder", type), field("Positie", pos)), preview,
+      el("p", { class: "hint" }, "Positie 1 begint op de grondtoon op de lage E-snaar; de andere posities schuiven telkens één noot op. " +
+        "Pentatonisch = 2 noten per snaar (de 5 bekende ‘boxen’), 7-tonig = 3 noten per snaar."));
+    read = () => ({ root: root.value, type: type.value, pos: pos.value });
+  } else {
+    let chosen = (s.chords || []).slice();
+    const beats = sel([["1", "1 tel"], ["2", "2 tellen"], ["4", "4 tellen (1 maat)"], ["8", "8 tellen (2 maten)"]], String(s.beats || 4));
+    const chosenBox = el("div", { class: "chips", style: "margin:0 0 8px" });
+    const custom = el("input", { placeholder: "bv. Hendrix=x76780" });
+    const draw = () => {
+      chosenBox.textContent = "";
+      if (!chosen.length) chosenBox.append(el("span", { class: "hint", style: "margin:0" }, "Tik hieronder op de akkoorden die je wil wisselen, in volgorde."));
+      chosen.forEach((c, i) => chosenBox.append(el("button", { class: "small on", type: "button", onclick: () => { chosen.splice(i, 1); draw(); } }, c.split("=")[0] + " ✕")));
+      preview.textContent = "";
+      const g = el("div", { class: "chords" });
+      chosen.map(chordOf).filter(Boolean).forEach(c => g.append(el("div", { class: "chord" }, chordDiagram(c))));
+      preview.append(g);
+    };
+    const groups = el("div");
+    CHORD_GROUPS.forEach(([name, list]) => groups.append(el("p", { class: "hint", style: "margin:8px 0 4px;font-weight:700" }, name),
+      el("div", { class: "chips", style: "margin:0" }, Object.keys(list).map(c =>
+        el("button", { class: "small", type: "button", onclick: () => { chosen.push(c); draw(); } }, c)))));
+    const addCustom = () => {
+      const v = custom.value.trim().replace(/\s*=\s*/, "=");
+      if (!chordOf(v)) return toast("Schrijf het als naam=x32010 (6 snaren, lage E eerst, x = niet spelen)", 4000);
+      chosen.push(v); custom.value = ""; draw();
+    };
+    draw();
+    content.push(el("label", { class: "field" }, "Wisselen tussen", chosenBox), preview,
+      field("Elk akkoord", beats), groups,
+      el("label", { class: "field", style: "margin-top:12px" }, "Eigen akkoord", el("div", { class: "row", style: "margin:4px 0 0;flex-wrap:nowrap" }, custom,
+        el("button", { class: "small", type: "button", onclick: addCustom }, "+"))),
+      el("p", { class: "hint" }, "Fretten van lage E naar hoge e, x = niet spelen, 0 = open."));
+    read = () => chosen.length ? { chords: chosen.slice(), beats: +beats.value } : null;
+  }
+  const save = async () => {
+    const d = read();
+    if (!d) return toast("Kies minstens één akkoord");
+    const data = Object.assign({ kind, updated: Date.now() }, d);
+    data.title = drillTitle(data);
+    const id = s.id || slug(data.title).slice(0, 40) + "-" + rid().slice(0, 4);
+    if (!s.id) { data.created = Date.now(); data.sections = { main: { pin: true } }; }
+    try { await store.saveSong(id, data); openSongs.add(id); ov.remove(); await reload(); toast(s.id ? "Opgeslagen" : "Toegevoegd aan ‘Nu oefenen’"); }
+    catch (e) { toast("Opslaan mislukt: " + (e.code || e.message)); }
+  };
+  const del = async () => {
+    if (!confirm("‘" + s.title + "’ verwijderen?")) return;
+    try { await store.deleteSong(s.id); ov.remove(); if (location.hash.startsWith("#/oefen/")) location.hash = "#/"; await reload(); }
+    catch (e) { toast("Verwijderen mislukt: " + (e.code || e.message)); }
+  };
+  const ov = overlay((item ? "Bewerken: " : "Nieuw: ") + (kind === "toonladder" ? "toonladder" : "akkoorden wisselen"), ...content,
+    el("div", { class: "row" },
+      el("button", { class: "primary", onclick: save }, item ? "Opslaan" : "📌 Oefenen"),
+      el("button", { onclick: () => ov.remove() }, "Annuleren"),
+      item ? el("button", { class: "ghost", style: "margin-left:auto;color:#b3261e", onclick: del }, "🗑 Verwijderen") : null));
+}
+
 // ================= practice screen (one part) =================
 function practiceScreen(song, sec) {
   const st = secState(song, sec.key);
   const tempos = temposOf(song, sec.key);
   const ticks = st.ticks || [];
   const chips = [song.tuning, song.capo ? "Capo " + song.capo : null].filter(Boolean);
+  const drill = isDrill(song) ? drillCards(song, sec) : null;
   const pins = pinnedParts();
   const idx = pins.findIndex(([s, x]) => s.id === song.id && x.key === sec.key);
   app.className = "wide";
 
   const head = el("div", { class: "top" },
     el("button", { class: "back small", onclick: goBack }, "← Terug"),
-    el("div", { class: "grow" }, el("div", { class: "kicker" }, kicker(song)), el("div", { class: "ttl" }, sec.title)));
+    el("div", { class: "grow" }, el("div", { class: "kicker" }, kicker(song)), el("div", { class: "ttl" }, sec.title)),
+    drill ? el("button", { class: "small", onclick: () => drillForm(song.kind, song) }, "✏️") : null);
 
   const intro = el("section", { class: "card" });
   put(intro,
     chips.length ? el("div", { class: "chips", style: "margin:0" }, chips.map(c => el("span", { class: "chip" }, c))) : null,
     st.note ? el("p", { class: "note" }, st.note) : null,
     song.notes && !st.note ? el("p", { class: "note" }, song.notes) : null,
-    st.done ? el("div", { class: "celebrate" }, "🎉 Dit stuk kan je!") : null,
+    st.done ? el("div", { class: "celebrate" }, drill ? "🎉 Zit erin!" : "🎉 Dit stuk kan je!") : null,
     el("div", { class: "row" },
       el("button", { class: "small" + (st.pin ? " pin-on" : ""), onclick: () => setSec(song, sec.key, { pin: !st.pin }) },
         st.pin ? "📌 Aan het oefenen" : "📌 Oefenen"),
@@ -540,7 +980,7 @@ function practiceScreen(song, sec) {
   }
 
   // tempo ladder
-  const steps = el("section", { class: "card" }, el("p", { class: "label" }, "Tempo-trap · 🥁 = metronoom"));
+  const steps = el("section", { class: "card" }, el("p", { class: "label" }, "Tempo-trap · " + (drill ? drill.hint : "🥁 = metronoom")));
   tempos.forEach(t => {
     const box = el("input", { type: "checkbox", checked: ticks.includes(t) });
     const txt = el("span", null, ticks.includes(t) ? "Lukt op " + t + " ✓" : "Lukt op " + t);
@@ -553,9 +993,10 @@ function practiceScreen(song, sec) {
     };
     const btn = el("button", { onclick: () => {
       if (metro && metro.bpm === t) return stopMetronome();
+      if (drill) return drill.play(t, btn);
       startMetronome(t, () => btn.classList.remove("on"));
       btn.classList.add("on");
-    } }, "🥁 " + t);
+    } }, (drill ? drill.playLabel : "🥁") + " " + t);
     steps.append(el("div", { class: "step" }, btn, el("label", { class: "check" }, box, txt)));
   });
 
@@ -566,7 +1007,8 @@ function practiceScreen(song, sec) {
     idx > 0 ? el("a", { class: "btn small", href: practiceHref(...pins[idx - 1]), onclick: replaceNav }, "← " + pins[idx - 1][1].title) : el("span"),
     idx < pins.length - 1 ? el("a", { class: "btn small", href: practiceHref(...pins[idx + 1]), onclick: replaceNav }, pins[idx + 1][1].title + " →") : el("span")) : null;
 
-  put(app, head, intro, tabCard, filesBlock(song, st.pages), steps, videoCard, nav);
+  if (drill) put(app, head, intro, drill.cards, steps, drill.after || [], nav);
+  else put(app, head, intro, tabCard, filesBlock(song, st.pages), steps, videoCard, nav);
   keepAwake(true);
 }
 // prev/next replaces the current history entry, so "back" still goes straight to the list
@@ -632,17 +1074,18 @@ function itemRow(s) {
   const pins = parts.filter(p => secState(s, p.key).pin).length;
   const d = el("details", { class: "song", open: openSongs.has(s.id) },
     el("summary", null,
-      el("span", { class: "mark" }, done && done === parts.length ? "✓" : s.kind === "oefening" ? "•" : "♪"),
-      el("span", null, el("div", { class: "kicker" }, s.kind === "oefening" ? (s.artist || "") : (s.artist || "")),
+      el("span", { class: "mark" }, done && done === parts.length ? "✓" : s.kind === "oefening" ? "•" : s.kind === "toonladder" ? "🎼" : s.kind === "akkoorden" ? "♯" : "♪"),
+      el("span", null, el("div", { class: "kicker" }, isDrill(s) ? kicker(s) : (s.artist || "")),
         el("div", { style: "font-weight:700" }, s.title)),
       el("span", { class: "sum-right" }, pins ? el("div", { class: "chip pin" }, "📌 " + pins) : null,
         parts.length > 1 ? el("div", null, done + "/" + parts.length + " kan ik") : null)));
+  const view = () => isDrill(s) ? drillView(s) : songView(s);
   let built = false;
   d.addEventListener("toggle", () => {
-    if (d.open) { openSongs.add(s.id); if (!built) { d.append(songView(s)); built = true; } }
+    if (d.open) { openSongs.add(s.id); if (!built) { d.append(view()); built = true; } }
     else openSongs.delete(s.id);
   });
-  if (d.open) { d.append(songView(s)); built = true; }
+  if (d.open) { d.append(view()); built = true; }
   return d;
 }
 
@@ -670,7 +1113,13 @@ function listScreen() {
       el("span", { class: "go" }, "›")));
   });
 
-  const songsL = songs.filter(s => s.kind !== "oefening"), exL = songs.filter(s => s.kind === "oefening");
+  const songsL = songs.filter(s => !s.kind || s.kind === "liedje"), exL = songs.filter(s => s.kind === "oefening");
+  const drills = songs.filter(isDrill);
+  app.append(el("p", { class: "label" }, "Toonladders & akkoorden"));
+  app.append(el("div", { class: "row", style: "margin:0 0 10px" },
+    el("button", { onclick: () => drillForm("toonladder") }, "🎼 Toonladder oefenen"),
+    el("button", { onclick: () => drillForm("akkoorden") }, "♯ Akkoorden wisselen")));
+  drills.forEach(s => app.append(itemRow(s)));
   if (songsL.length) { app.append(el("p", { class: "label" }, "Liedjes")); songsL.forEach(s => app.append(itemRow(s))); }
   if (exL.length) { app.append(el("p", { class: "label" }, "Oefeningen")); exL.forEach(s => app.append(itemRow(s))); }
 }

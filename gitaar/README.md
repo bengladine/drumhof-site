@@ -12,6 +12,15 @@ Ben's own guitar practice page. Not linked from the site, `noindex`.
   practice screen `#/oefen/<id>/<part>`: tab (A−/A+ size), PDF pages (🔍 Groter), tempo ladder (metronome + ticks),
   video from the part's start time, **✓ Kan ik**, ← / → to the other pinned parts. Phone/browser back returns to the
   list at the same scroll position; long-press / ctrl-click opens a part in a new tab. The screen stays on (wake lock).
+- **Toonladders & akkoorden** (generated, nothing to paste; stored as items with `kind` "toonladder" / "akkoorden", one part `main`):
+  - 🎼 Toonladder: root + scale (majeur, mineur, pentatonisch mineur/majeur, blues, harmonisch mineur, dorisch, mixolydisch)
+    + position. Position n = start on scale degree n on the low E string, 2 notes per string for 5-note scales (the 5 boxes;
+    blues adds the b5 inside the box), 3 per string for 7-note scales; also "1 octaaf" and "Hele hals" (frets 0–15).
+    Fretboard diagram (notes / intervals / no names), tab up and down, ▶ tempo plays it in eighths and lights up each note.
+  - ♯ Akkoorden wisselen: pick chords from the built-in list (open, 7, maj7/m7, sus/add, barré, power) or a custom
+    `naam=x32010`; chord diagrams; ▶ tempo = click + strum, changes every 1/2/4/8 beats; "1 minuut wisselen" counter
+    with record (`sections.main.best`, `runs`).
+  - Fields: {kind, title, root, type, pos} or {kind, title, chords: ["G","C","Hendrix=x76780"], beats}.
 - ⚙︎ Instellen per part: tempos, video start, PDF pages for this part (`2-3`), a note.
 - pdf.js 3.11.174 is self-hosted in `lib/` (loaded only when a PDF is shown).
 - Installable as its own app "Gitaar" (`manifest.webmanifest`, scope `/gitaar/`, icons in `img/`): 📲 App button on
