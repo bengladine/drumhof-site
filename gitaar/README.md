@@ -26,6 +26,9 @@ Ben's own guitar practice page. Not linked from the site, `noindex`.
     `naam=x32010`; chord diagrams; ▶ tempo = click + strum, changes every 1/2/4/8 beats; "1 minuut wisselen" counter
     with record (`sections.main.best`, `runs`).
   - Fields: {kind, title, root, type, pos} or {kind, title, chords: ["G","C","Hendrix=x76780"], beats}.
+- Sound: Karplus-Strong plucked strings (noise burst through a one-period delay line, generated per note and cached,
+  pitch corrected with playbackRate to < 1 cent), through a compressor. Tap any chord diagram to hear it strummed,
+  tap a note on a fretboard to hear that note; ▶ uses the same sound.
 - ⚙︎ Instellen per part: tempos, video start, PDF pages for this part (`2-3`), a note.
 - pdf.js 3.11.174 is self-hosted in `lib/` (loaded only when a PDF is shown).
 - Installable as its own app "Gitaar" (`manifest.webmanifest`, scope `/gitaar/`, icons in `img/`): 📲 App button on

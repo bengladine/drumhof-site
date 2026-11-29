@@ -148,6 +148,9 @@
   svg.fb .fb-dot.hit text { fill: var(--ink); }
   .chords { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
   .chord { width: calc((100% - 20px) / 3); max-width: 130px; border-radius: 12px; padding: 4px; border: 3px solid transparent; transition: border-color .08s, background .08s; }
+  .chord.tap { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .chord.tap:active { background: #eef6f5; }
+  svg.fb .fb-dot { cursor: pointer; }
   .chord.now { border-color: var(--accent); background: #e4f1f0; }
   svg.cd { width: 100%; display: block; }
   svg.cd .cd-name { font: 800 15px system-ui, sans-serif; fill: var(--ink); }
@@ -674,6 +677,7 @@ function fretboard(d, notes, label) {
       sv("circle", { cx: xc(n.f), cy: y(n.s), r: 11 }),
       txt ? sv("text", { x: xc(n.f), y: y(n.s) + 4.5, "text-anchor": "middle" }, txt) : null);
     dots[n.s + ":" + n.f] = g;
+    g.addEventListener("click", () => { ensureAudio(); pluck(audio.currentTime + .02, n.p, .45, 1.6); g.classList.add("hit"); setTimeout(() => g.classList.remove("hit"), 400); });
     s.append(g);
   });
   let lit = [];
@@ -788,21 +792,71 @@ function chordDiagram(ch) {
   return s;
 }
 
-// ---- sound: a plucked string (simple synth) + click, scheduled on the audio clock ----
-function ensureAudio() { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); return audio; }
+// ---- sound: plucked strings (Karplus-Strong) + click, scheduled on the audio clock ----
+// Karplus-Strong: a short burst of noise fed through a delay line one period long, averaged each round.
+// That is how a real string loses its high tones, so it sounds like a plucked guitar string, not a synth.
+// Everything goes through a limiter so six strings at once don't distort.
+let master = null;
+function ensureAudio() {
+  audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+  audio.resume();
+  if (!master) {
+    master = audio.createDynamicsCompressor();
+    master.threshold.value = -14; master.knee.value = 10; master.ratio.value = 6;
+    master.attack.value = .003; master.release.value = .2;
+    master.connect(audio.destination);
+  }
+  return audio;
+}
+const ksCache = {};
+function ksBuffer(midi) {
+  if (ksCache[midi]) return ksCache[midi];
+  const sr = audio.sampleRate, freq = 440 * Math.pow(2, (midi - 69) / 12);
+  const len = Math.floor(sr * 2.5), N = Math.max(2, Math.round(sr / freq));
+  const buf = audio.createBuffer(1, len, sr), y = buf.getChannelData(0);
+  // pick position: soften the noise burst a bit (a finger/pick, not a hammer)
+  let prev = 0;
+  for (let i = 0; i < N; i++) { const r = Math.random() * 2 - 1; prev = prev * .45 + r * .55; y[i] = prev; }
+  const decay = midi > 64 ? .9955 : .9975;
+  for (let i = N; i < len; i++) y[i] = decay * .5 * (y[i - N] + y[i - N + 1]);
+  let peak = 0; for (let i = 0; i < len; i++) peak = Math.max(peak, Math.abs(y[i]));
+  if (peak) for (let i = 0; i < len; i++) y[i] /= peak;
+  // the loop length is a whole number of samples (and the averaging adds half a sample), so the pitch is
+  // slightly off; playing the buffer a touch faster/slower puts it exactly on the note
+  buf.rate = freq / (sr / (N - .5));
+  return ksCache[midi] = buf;
+}
 function pluck(t, midi, vol, dur) {
-  dur = dur || 1.4;
-  const o = audio.createOscillator(), g = audio.createGain(), fl = audio.createBiquadFilter();
-  o.type = "triangle"; o.frequency.value = 440 * Math.pow(2, (midi - 69) / 12);
-  fl.type = "lowpass"; fl.frequency.setValueAtTime(3500, t); fl.frequency.exponentialRampToValueAtTime(500, t + dur);
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || .3, t + .005); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(fl).connect(g).connect(audio.destination); o.start(t); o.stop(t + dur + .05);
+  ensureAudio();
+  dur = dur || 2;
+  const src = audio.createBufferSource(), g = audio.createGain(), fl = audio.createBiquadFilter();
+  src.buffer = ksBuffer(midi);
+  src.playbackRate.value = src.buffer.rate || 1;
+  fl.type = "lowpass"; fl.frequency.value = 5000;
+  g.gain.setValueAtTime(vol || .4, t);
+  g.gain.setValueAtTime(vol || .4, t + Math.max(.05, dur));
+  g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(.05, dur) + .25);   // damp the string
+  src.connect(fl).connect(g).connect(master);
+  src.start(t); src.stop(t + Math.min(2.5, dur + .3));
+}
+// strum a chord shape (low to high, like a downstroke)
+function strum(frets, t, vol, dur) {
+  ensureAudio();
+  t = t || audio.currentTime + .03;
+  let k = 0;
+  frets.forEach((f, s) => { if (f !== "x") pluck(t + (k++) * .028, OPEN[s] + f, vol || .3, dur || 2.2); });
+}
+// a chord diagram you can tap to hear
+function chordCell(c, onTap) {
+  const cell = el("div", { class: "chord tap", title: "Tik om te horen" }, chordDiagram(c));
+  cell.addEventListener("click", () => { strum(c.frets); onTap && onTap(cell); });
+  return cell;
 }
 function click(t, accent) {
   const o = audio.createOscillator(), g = audio.createGain();
   o.frequency.value = accent ? 1500 : 1000;
   g.gain.setValueAtTime(.35, t); g.gain.exponentialRampToValueAtTime(0.001, t + .05);
-  o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .06);
+  o.connect(g).connect(master || audio.destination); o.start(t); o.stop(t + .06);
 }
 // Runs onStep(i, time) for every step (stepsPerBeat per beat) until stopped; shares the metronome's on/off.
 function startSeq(bpm, stepsPerBeat, onStep, onStop) {
@@ -852,7 +906,7 @@ function drillCards(item, sec) {
       if (item.pos === "hals") { startMetronome(t, () => btn.classList.remove("on")); btn.classList.add("on"); return; }
       startSeq(t, 2, (i, time, later) => {
         const n = seq[i % seq.length];
-        pluck(time, n.p, .32, 60 / t);
+        pluck(time, n.p, .45, 60 / t * .9);
         if (i % 2 === 0) click(time, i % 8 === 0);
         later(time, () => fb && fb.hit(n));
       }, () => { btn.classList.remove("on"); fb && fb.hit(null); });
@@ -886,8 +940,7 @@ function drillCards(item, sec) {
   const order = posMode && chords.length > 1 ? chords.map((_, i) => i).concat(chords.map((_, i) => i).slice(1, -1).reverse()) : chords.map((_, i) => i);
   const grid = el("div", { class: "chords" });
   const cells = chords.map(c => {
-    const cell = el("div", { class: "chord" }); cell.append(chordDiagram(c));
-    if (posMode) { cell.onclick = () => { showShape(c); cells.forEach(x => x.classList.toggle("now", x === cell)); }; cell.style.cursor = "pointer"; }
+    const cell = chordCell(c, () => { if (posMode) showShape(c); cells.forEach(x => x.classList.toggle("now", x === cell)); });
     grid.append(cell); return cell;
   });
   const beatBox = el("div", { class: "beats" });
@@ -901,7 +954,7 @@ function drillCards(item, sec) {
     startSeq(t, 1, (i, time, later) => {
       const ci = order[Math.floor(i / beats) % order.length], b = i % beats;
       click(time, b === 0);
-      if (b === 0) chords[ci].frets.forEach((f, s) => { if (f !== "x") pluck(time + s * .022, OPEN[s] + f, .16, 60 / t * beats); });
+      if (b === 0) strum(chords[ci].frets, time, .3, 60 / t * beats - .05);
       later(time, () => mark(ci, b));
     }, () => { btn.classList.remove("on"); mark(-1, -1); });
     btn.classList.add("on");
@@ -953,7 +1006,7 @@ function drillCards(item, sec) {
     el("section", { class: "card" },
       el("div", { class: "row", style: "margin:0;justify-content:space-between" }, el("span", { class: "label", style: "margin:0" }, posMode ? "Posities · van laag naar hoog" : "Akkoorden"), beatBox),
       grid,
-      el("p", { class: "hint", style: "margin-top:8px" }, (posMode ? "Tik op een vorm om hem op de hals te zien. " : "") +
+      el("p", { class: "hint", style: "margin-top:8px" }, (posMode ? "Tik op een vorm om hem te horen en op de hals te zien. " : "Tik op een akkoord om het te horen. ") +
         "Elk akkoord " + beats + " tel" + (beats > 1 ? "len" : "") + ". × = niet aanslaan, ○ = open snaar.")),
     posMode ? el("section", { class: "card" },
       el("div", { class: "row", style: "margin:0;justify-content:space-between" }, el("span", { class: "label", style: "margin:0" }, "Akkoordtonen op de hals"), lblBtn),
@@ -972,7 +1025,7 @@ function drillView(item) {
   const sec = partsOf(item)[0], st = secState(item, sec.key);
   let preview;
   if (item.kind === "toonladder") preview = fretboard(item, scaleNotes(item.root, item.type, item.pos), "noot").svg;
-  else { preview = el("div", { class: "chords" }); (item.mode === "posities" ? chordVoicings(item) : (item.chords || []).map(chordOf).filter(Boolean)).forEach(c => preview.append(el("div", { class: "chord" }, chordDiagram(c)))); }
+  else { preview = el("div", { class: "chords" }); (item.mode === "posities" ? chordVoicings(item) : (item.chords || []).map(chordOf).filter(Boolean)).forEach(c => preview.append(chordCell(c))); }
   put(body, el("div", { class: "fb-wrap" }, preview),
     el("div", { class: "row" },
       el("a", { class: "btn small primary", href: practiceHref(item, sec) }, "▶ Oefen"),
@@ -1022,7 +1075,7 @@ function drillForm(kind, item) {
       chosen.forEach((c, i) => chosenBox.append(el("button", { class: "small on", type: "button", onclick: () => { chosen.splice(i, 1); draw(); } }, c.split("=")[0] + " ✕")));
       preview.textContent = "";
       const g = el("div", { class: "chords" });
-      chosen.map(chordOf).filter(Boolean).forEach(c => g.append(el("div", { class: "chord" }, chordDiagram(c))));
+      chosen.map(chordOf).filter(Boolean).forEach(c => g.append(chordCell(c)));
       preview.append(g);
     };
     const groups = el("div");
@@ -1048,7 +1101,7 @@ function drillForm(kind, item) {
         : "Het akkoord op 3 snaren, in alle omkeringen (grondtoon, terts of kwint onderaan). Klein, overal bruikbaar, ideaal voor ritme en solo's.";
       posPreview.textContent = "";
       const g = el("div", { class: "chords" });
-      chordVoicings({ root: proot.value, qual: qual.value, family: fam.value }).forEach(c => g.append(el("div", { class: "chord" }, chordDiagram(c))));
+      chordVoicings({ root: proot.value, qual: qual.value, family: fam.value }).forEach(c => g.append(chordCell(c)));
       posPreview.append(g);
     };
     proot.onchange = qual.onchange = fam.onchange = drawPos;
