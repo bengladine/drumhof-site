@@ -1947,7 +1947,8 @@ function practiceScreen(song, sec) {
   const st = secState(song, sec.key);
   const tempos = temposOf(song, sec.key);
   const ticks = st.ticks || [];
-  const chips = [song.tuning, song.capo ? "Capo " + song.capo : null, maatOf(song, sec.key) !== "4/4" ? maatOf(song, sec.key) + "-maat" : null].filter(Boolean);
+  const chips = [song.tuning, song.capo ? "Capo " + song.capo : null, !hasInlineChords(song.tab) || !songSemis(song) ? keyLabel(song.key, song.capo) : null,
+                 maatOf(song, sec.key) !== "4/4" ? maatOf(song, sec.key) + "-maat" : null].filter(Boolean);
   const drill = isDrill(song) ? drillCards(song, sec) : null;
   // ← / → only between pinned parts of this same song (not to other songs or exercises)
   const pins = pinnedParts().filter(([s]) => s.id === song.id);
@@ -2480,15 +2481,85 @@ function suggestBox(input, fetchItems, onPick) {
 }
 
 // library: well-known songs (chords) + public-domain songs (chords + lyrics)
+// ---- song facts: tempo (Deezer), capo / tuning / key / time signature from the tab, key from the chords ----
+// Deezer's open API knows the tempo of many tracks (it has no CORS headers, so JSONP).
+async function deezerBpm(artist, title) {
+  try {
+    const q = 'artist:"' + (artist || "") + '" track:"' + cleanTrack(title) + '"';
+    const r = await jsonp("https://api.deezer.com/search?output=jsonp&limit=5&q=" + encodeURIComponent(q), 7000);
+    const hit = r && r.data && r.data.find(x => normKey(x.artist && x.artist.name || "", x.title || "") === normKey(artist || "", title || "")) || (r && r.data && r.data[0]);
+    if (!hit) return null;
+    const t = await jsonp("https://api.deezer.com/track/" + hit.id + "?output=jsonp", 7000);
+    const bpm = t && +t.bpm;
+    return bpm > 30 && bpm < 260 ? Math.round(bpm) : null;
+  } catch (e) { return null; }
+}
+// "Capo: 2nd fret", "Tuning: Drop D", "Key: Em", "6/8" in the header of a pasted tab (as on Ultimate Guitar)
+function tabFacts(text) {
+  const head = String(text || "").split("\n").slice(0, 40).join("\n"), out = {};
+  let m = head.match(/^\s*capo\s*[:\-]?\s*(?:on\s+)?(\d{1,2})/im) || head.match(/\bcapo\s+(?:on\s+)?(\d{1,2})(?:st|nd|rd|th)?\b/i);
+  if (m) out.capo = +m[1]; else if (/^\s*(no capo|capo\s*[:\-]?\s*(none|no|geen))/im.test(head)) out.capo = 0;
+  m = head.match(/^\s*(?:tuning|stemming)\s*[:\-]\s*(.+)$/im);
+  if (m) out.tuning = /^\s*(e a d g b e|standard|standaard)\b/i.test(m[1]) ? "Standaard" : m[1].trim().slice(0, 30);
+  m = head.match(/^\s*(?:key|toonsoort)\s*[:\-]\s*([A-G][#b]?m?)(?!aj)/im);
+  if (m) out.key = m[1];
+  m = head.match(/\b(3\/4|6\/8|12\/8|9\/8|5\/4|7\/8|2\/4)\b/);
+  if (m) out.maat = m[1];
+  return out;
+}
+// all chords in a tab: [inline] ChordPro chords and plain chord lines ("G   D   Em   C")
+function tabChords(text) {
+  const out = [];
+  String(text || "").split("\n").forEach(line => {
+    line.replace(/\[([^\]]+)\]/g, (x, c) => { if (isChordName(c)) out.push(c.trim()); });
+    const toks = line.replace(/\[[^\]]*\]/g, " ").trim().split(/\s+/).filter(t => t && !/^(\||x\d+|\(x\d+\)|-+|\/|\d+x)$/i.test(t));
+    if (toks.length && toks.every(isChordName)) out.push(...toks);
+  });
+  return out;
+}
+// most likely key for a list of chords: count chords that belong to each of the 24 keys (right quality),
+// with a bonus when the song starts or ends on that key's tonic chord
+function guessKey(chords) {
+  const cs = chords.map(c => { const m = c.match(/^([A-G][#b]?)(.*?)(?:\/.*)?$/); return m && { pc: pcOf(m[1]), min: /^m(?!aj)/.test(m[2]), dim: /dim|°|m7b5/.test(m[2]), pow: m[2] === "5" }; }).filter(Boolean);
+  if (cs.length < 2) return null;
+  const MAJ = { 0: "M", 2: "m", 4: "m", 5: "M", 7: "M", 9: "m", 11: "d" }, MIN = { 0: "m", 2: "d", 3: "M", 5: "m", 7: "*", 8: "M", 10: "M" };
+  let best = null;
+  for (let k = 0; k < 12; k++) for (const minor of [false, true]) {
+    const tbl = minor ? MIN : MAJ;
+    let sc = 0;
+    cs.forEach(c => {
+      const want = tbl[mod12(c.pc - k)], q = c.dim ? "d" : c.min ? "m" : "M";
+      if (want && (want === q || want === "*" || (c.pow && want !== "d"))) sc += 1;     // power chords (E5) fit major and minor
+      else if (!minor && mod12(c.pc - k) === 10 && q === "M") sc += .5;      // bVII, common in rock
+    });
+    const tonic = c => c && c.pc === k && (c.pow || (minor ? c.min : !c.min && !c.dim));
+    if (tonic(cs[0])) sc += 2;
+    if (tonic(cs[cs.length - 1])) sc += 1.5;
+    sc += cs.filter(tonic).length * .3;
+    if (!best || sc > best.sc) best = { sc, k, minor };
+  }
+  const flat = best.minor ? [2, 7, 0, 5, 10, 3].includes(best.k) : [5, 10, 3, 8, 1, 6].includes(best.k);
+  return (flat ? NOTES_F : NOTES_S)[best.k] + (best.minor ? "m" : "");
+}
+// "Em" with capo 2 sounds as "F#m"
+const soundingKey = (key, capo) => {
+  if (!key || !capo) return key;
+  const m = key.match(/^([A-G][#b]?)(m?)$/); if (!m) return key;
+  const pc = mod12(pcOf(m[1]) + capo), minor = !!m[2];
+  return (([5, 10, 3, 8, 1, 6].includes(pc) && !minor) || ([2, 7, 0, 5, 10, 3].includes(pc) && minor) ? NOTES_F : NOTES_S)[pc] + m[2];
+};
+const keyLabel = (key, capo) => key ? "Toonsoort " + key + (capo ? " (klinkt als " + soundingKey(key, capo) + ")" : "") : null;
 async function addSongbook(e) {
   const id = slug(e[0] + "-" + e[1]).slice(0, 40) + "-" + rid().slice(0, 4);
   const data = { kind: "liedje", artist: e[0], title: e[1], capo: e[2], bpm: e[3] || null, maat: e[5] || "4/4", tuning: "Standaard", tab: songbookTab(e),
+    key: guessKey(tabChords(songbookTab(e))) || "",
     notes: "Akkoorden zoals ze meestal gespeeld worden. Klopt iets niet met het origineel? Pas het aan via ✏️.",
     ug: ugSearch(e[0], e[1]), video: "", files: [], created: Date.now(), updated: Date.now(), sections: {} };
   await store.saveSong(id, data);
   openSongs.add(id); await reload();
   const saved = songs.find(x => x.id === id);
-  if (saved && await findLyricsFor(saved, true)) route();
+  if (saved && !saved.bpm) { const b = await deezerBpm(e[0], e[1]); if (b && meterOf(data.maat).groups.length === 0) { await store.saveSong(id, { bpm: b }); saved.bpm = b; } }
+  if (saved && await findLyricsFor(saved, true)) route(); else route();
 }
 function pdLibrary(tabName) {
   const have = new Set(songs.map(s => s.title));
@@ -2537,7 +2608,7 @@ function pdLibrary(tabName) {
 // ================= list screen =================
 function songView(song) {
   const body = el("div", { class: "song-body" });
-  const chips = [song.tuning, song.capo ? "Capo " + song.capo : null, song.bpm ? song.bpm + " bpm" : null, song.maat && song.maat !== "4/4" ? song.maat + "-maat" : null,
+  const chips = [song.tuning, song.capo ? "Capo " + song.capo : null, !hasInlineChords(song.tab) ? keyLabel(song.key, song.capo) : null, song.bpm ? song.bpm + " bpm" : null, song.maat && song.maat !== "4/4" ? song.maat + "-maat" : null,
                  (song.files || []).length ? "📄 " + song.files.length : null].filter(Boolean);
   put(body,
     song.artwork || song.album ? el("div", { class: "albumline" }, song.artwork ? el("img", { src: song.artwork, alt: "" }) : null,
@@ -2747,6 +2818,7 @@ function songForm(song) {
     tuning: el("input", { value: s.tuning || "", placeholder: "Standaard, Drop D…" }),
     capo: el("input", { value: s.capo || "", inputmode: "numeric", placeholder: "0" }),
     bpm: el("input", { value: s.bpm || "", inputmode: "numeric", placeholder: "bv. 120" }),
+    key: el("input", { value: s.key || "", placeholder: "bv. Em" }),
     maat: (() => { const x = el("select"); MAATSOORTEN.forEach(m => x.append(el("option", { value: m, selected: m === (s.maat || "4/4") }, m))); return x; })(),
     ug: el("input", { value: s.ug || "", type: "url", placeholder: "https://tabs.ultimate-guitar.com/…" }),
     video: el("input", { value: s.video || "", type: "url", placeholder: "YouTube-link (les of origineel)" }),
@@ -2796,7 +2868,7 @@ function songForm(song) {
       el("div", null, el("b", null, f.title.value), el("div", { class: "hint", style: "margin:0" }, f.artist.value + " · " + [meta.album, meta.year].filter(Boolean).join(" · ")), lines));
     // chords: from the built-in list, otherwise a search link to Ultimate Guitar
     const sb = songbookMatch(f.artist.value, f.title.value);
-    if (sb && !f.tab.value.trim()) { f.tab.value = songbookTab(sb); if (sb[2]) f.capo.value = sb[2]; if (sb[3] && !f.bpm.value) f.bpm.value = sb[3]; if (sb[5]) f.maat.value = sb[5]; showParts(); lines.append(line(true, "Akkoorden ingevuld (uit de lijst)")); }
+    if (sb && !f.tab.value.trim()) { f.tab.value = songbookTab(sb); if (sb[2]) f.capo.value = sb[2]; if (sb[3] && !f.bpm.value) f.bpm.value = sb[3]; if (sb[5]) f.maat.value = sb[5]; showParts(); applyFacts(); lines.append(line(true, "Akkoorden ingevuld (uit de lijst)" + (f.key.value ? " · toonsoort " + f.key.value : ""))); }
     else if (!f.tab.value.trim()) lines.append(line(false, "Akkoorden of tab: open ze via de knoppen hierboven, kopieer ze en tik op 📋 Plak"));
     // tab: look for the exact song on Songsterr (playable tab), meanwhile the lyrics
     const tl = line(null, "Tab zoeken op Songsterr…"); lines.append(tl);
@@ -2810,6 +2882,13 @@ function songForm(song) {
       const r = await lookupLyrics(f.artist.value, f.title.value, meta.album, meta.durationMs / 1000);
       if (r) { f.lyrics.value = r.text; f.lyrics.dataset.source = r.source; l.replaceWith(line(true, "Songtekst gevonden (" + r.source + ")")); }
       else l.replaceWith(line(false, "Geen songtekst gevonden (je kan hem zelf plakken)"));
+    }
+    // tempo from Deezer (not for 6/8-type songs: there the tempo counts eighths)
+    if (!f.bpm.value) {
+      const bl = line(null, "Tempo zoeken…"); lines.append(bl);
+      const b = await deezerBpm(f.artist.value, f.title.value);
+      if (b && !meterOf(f.maat.value).groups.length) { f.bpm.value = b; bl.replaceWith(line(true, "Tempo " + b + " bpm (Deezer)")); }
+      else bl.replaceWith(line(false, "Tempo niet gevonden: tik mee met 👆 bij Tempo"));
     }
     await tabP;
   }
@@ -2848,6 +2927,34 @@ function songForm(song) {
     found.textContent = p.length ? "Stukken: " + p.map(x => x.title).join(" · ") : "Nog geen tab of bestand.";
   };
   f.tab.addEventListener("input", showParts);
+  // what the tab tells us (Capo/Tuning/Key/6-8 lines, and the key from the chords): fill only empty fields
+  const factsNote = el("p", { class: "hint", style: "margin-top:-4px;color:#1f6e40" });
+  const applyFacts = () => {
+    const fx = tabFacts(f.tab.value), got = [];
+    if (fx.capo != null && !f.capo.value) { f.capo.value = fx.capo || ""; if (fx.capo) got.push("capo " + fx.capo); }
+    if (fx.tuning && !f.tuning.value.trim()) { f.tuning.value = fx.tuning; got.push("stemming " + fx.tuning); }
+    if (fx.maat && f.maat.value === "4/4" && !s.maat) { f.maat.value = fx.maat; got.push(fx.maat + "-maat"); }
+    if (!f.key.value.trim()) {
+      const k = fx.key || guessKey(tabChords(f.tab.value));
+      if (k) { f.key.value = k; got.push("toonsoort " + k + (fx.key ? "" : " (uit de akkoorden)")); }
+    }
+    factsNote.textContent = got.length ? "✓ Herkend uit de tab: " + got.join(" · ") : "";
+    return got;
+  };
+  let factsT = null;
+  f.tab.addEventListener("input", () => { clearTimeout(factsT); factsT = setTimeout(applyFacts, 600); });
+  // tap tempo: tap along on the beat
+  let taps = [];
+  const tapBtn = el("button", { class: "small", type: "button", style: "margin-top:6px;width:100%;justify-content:center", onclick: e => {
+    e.preventDefault();
+    const now = performance.now();
+    taps = taps.filter(t => now - t < 2500).concat(now);
+    if (taps.length >= 3) {
+      const iv = taps.slice(1).map((t, i) => t - taps[i]).slice(-6), avg = iv.reduce((a, b) => a + b, 0) / iv.length;
+      f.bpm.value = Math.round(60000 / avg);
+    }
+    tapBtn.textContent = taps.length < 3 ? "👆 Tik mee (" + taps.length + ")" : "👆 " + f.bpm.value + " – tik verder";
+  } }, "👆 Tik mee");
 
   const lblArtist = el("span"), segL = el("button", { type: "button" }, "🎵 Liedje"), segO = el("button", { type: "button" }, "📝 Oefening");
   const setKind = k => {
@@ -2877,7 +2984,7 @@ function songForm(song) {
       saveBtn.textContent = "Opslaan…";
       const data = {
         kind, artist: f.artist.value.trim(), title: f.title.value.trim(), tuning: f.tuning.value.trim(),
-        capo: +f.capo.value || 0, bpm: +f.bpm.value || null, maat: f.maat.value, ug: f.ug.value.trim(), video: f.video.value.trim(),
+        capo: +f.capo.value || 0, bpm: +f.bpm.value || null, maat: f.maat.value, key: f.key.value.trim(), ug: f.ug.value.trim(), video: f.video.value.trim(),
         notes: f.notes.value.trim(), tab: cleanTab(f.tab.value), files, updated: Date.now(),
         lyrics: f.lyrics.value.replace(/\r/g, "").trim(), lyricsSource: f.lyrics.value.trim() ? (f.lyrics.dataset.source || s.lyricsSource || "zelf ingevuld") : "",
         album: meta.album, year: meta.year, artwork: meta.artwork, durationMs: meta.durationMs, songsterr: meta.songsterr
@@ -2913,8 +3020,10 @@ function songForm(song) {
     el("div", { class: "row", style: "margin:-4px 0 8px" }, albumsBtn,
       tabLinks(() => ({ artist: f.artist.value, title: f.title.value, songsterr: meta.songsterr }))),
     albumsBox, foundCard,
-    el("div", { class: "grid3" }, field("Stemming", f.tuning), field("Capo", f.capo), field("Tempo (bpm)", f.bpm)),
-    field("Maatsoort", f.maat, "Telt de metronoom in. Bij 6/8 en 12/8 tikt hij de achtsten, met een accent op elke groep van drie."),
+    el("div", { class: "grid3" }, field("Stemming", f.tuning), field("Capo", f.capo), el("label", { class: "field" }, "Tempo (bpm)", f.bpm, tapBtn)),
+    el("div", { class: "grid2" }, field("Toonsoort", f.key), field("Maatsoort", f.maat)),
+    factsNote,
+    el("p", { class: "hint", style: "margin-top:-4px" }, "De metronoom telt de maatsoort. Bij 6/8 en 12/8 tikt hij de achtsten, met een accent op elke groep van drie."),
     el("label", { class: "field" }, "Blad van de leraar (PDF of foto)", flist,
       el("button", { class: "small", type: "button", onclick: e => { e.preventDefault(); picker.click(); } }, "+ PDF of foto"), picker,
       el("p", { class: "hint" }, "Op je gsm kan je ook meteen een foto nemen van het blad.")),
@@ -2924,7 +3033,9 @@ function songForm(song) {
       try { t = await navigator.clipboard.readText(); } catch (err) {}
       if (!t || !t.trim()) return toast("Niets om te plakken. Kopieer eerst de tab (bv. op UG), of plak met lang drukken in het vak.", 4000);
       if (f.tab.value.trim() && !confirm("De tab die er nu staat vervangen door wat je gekopieerd hebt?")) return;
-      f.tab.value = cleanTab(t); showParts(); toast("📋 Geplakt");
+      f.tab.value = cleanTab(t); showParts();
+      const got = applyFacts();
+      toast("📋 Geplakt" + (got.length ? " · herkend: " + got.join(", ") : ""), 3500);
     } }, "📋 Plak tab uit klembord")),
     field("Tab (tekst)", f.tab, "Plak de tab, bv. van Ultimate Guitar. Kopjes zoals [Intro], [Riff 1], [Chorus] worden aparte stukken. " +
       "Ontbreekt er een? Typ zelf een regel als [Riff 2] boven dat stuk. Alleen een PDF? Laat dit leeg."),

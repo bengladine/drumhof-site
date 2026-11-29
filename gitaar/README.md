@@ -43,6 +43,11 @@ Guitar practice app. Not linked from the site, `noindex`. Ben's own, and shareab
   as fallback), the title field suggests that artist's songs, or 📀 Albums → album → track. Picking a track fills title,
   album, year, cover (`album`, `year`, `artwork`, `durationMs`), the lyrics (LRCLIB with album + duration), an Ultimate
   Guitar search link, and the chords when the song is in `SONGBOOK`. Everything can still be typed/pasted by hand.
+- **Song facts** (only empty fields are filled): tempo from Deezer's open API (JSONP; not for 6/8-type songs, where
+  the metronome counts eighths) or 👆 tap tempo; capo / tuning / key / time signature from a pasted tab's header
+  ("Capo: 2nd fret", "Tuning: Drop D", "Key: Em", "6/8"); otherwise the key is guessed from the chords
+  (`guessKey`: diatonic chords of each of the 24 keys + tonic at start/end; power chords fit major and minor).
+  `key` is shown as "Toonsoort Em (klinkt als F#m)" with a capo.
 - **Tabs**: picking a track also looks the song up on Songsterr (open search API `songsterr.com/api/songs?pattern=`)
   and stores the direct link (`songsterr`). Buttons "Akkoorden (UG)" / "Tab (UG)" (search with type 300 / 200) /
   "Songsterr" in the form and on the song; "📋 Plak tab uit klembord" pastes a copied tab. Tab content itself is never
