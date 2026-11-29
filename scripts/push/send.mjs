@@ -105,7 +105,7 @@ for (const st of students) {
     if (v.at > newest) newest = v.at;
     const body = (v.exTitle ? v.exTitle + ": " : "") + (v.text || (v.clip ? t.rec : ""));
     if (v.from === "student") {
-      for (const td of teacherDevs) await send(td.ref, td.data(), { title: "💬 " + name, body, url: SITE + "leraar.html", tag: "msg-" + code });
+      for (const td of teacherDevs) await send(td.ref, td.data(), { title: "💬 " + name, body, url: "https://drumhof.com/leraar/", tag: "msg-" + code });
     } else {
       for (const d of devs) await send(d.ref, d.data(), { title: t.reply, body, url: SITE + "?s=" + code, tag: "reply" });
     }
