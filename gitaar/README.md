@@ -17,7 +17,12 @@ Ben's own guitar practice page. Not linked from the site, `noindex`.
     + position. Position n = start on scale degree n on the low E string, 2 notes per string for 5-note scales (the 5 boxes;
     blues adds the b5 inside the box), 3 per string for 7-note scales; also "1 octaaf" and "Hele hals" (frets 0–15).
     Fretboard diagram (notes / intervals / no names), tab up and down, ▶ tempo plays it in eighths and lights up each note.
-  - ♯ Akkoorden wisselen: pick chords from the built-in list (open, 7, maj7/m7, sus/add, barré, power) or a custom
+  - ♯ Akkoorden, two modes (`mode`):
+    - "posities": one chord all over the neck. `family` "caged" = the 5 open shapes (C/A/G/E/D) moved to the root
+      (maj, min, 7, m7, maj7); "gbe"/"dgb"/"adg" = triads on 3 strings, every inversion with a span ≤ 3 frets
+      (maj, min, dim, aug, sus2, sus4). Sorted low → high; ▶ walks up and back down, the shape lights up on a
+      whole-neck chord-tone map that scrolls along. Fields {mode, root, qual, family, beats}.
+    - "wisselen" (default for older items): pick chords from the built-in list (open, 7, maj7/m7, sus/add, barré, power) or a custom
     `naam=x32010`; chord diagrams; ▶ tempo = click + strum, changes every 1/2/4/8 beats; "1 minuut wisselen" counter
     with record (`sections.main.best`, `runs`).
   - Fields: {kind, title, root, type, pos} or {kind, title, chords: ["G","C","Hendrix=x76780"], beats}.

@@ -448,7 +448,7 @@ function defaultTempos(song) {
   return [...new Set([Math.round(b * .6 / 5) * 5, Math.round(b * .8 / 5) * 5, b])];
 }
 const temposOf = (song, key) => { const st = secState(song, key); return st.tempos && st.tempos.length ? st.tempos : defaultTempos(song); };
-const kicker = s => s.kind === "toonladder" ? "Toonladder" : s.kind === "akkoorden" ? "Akkoorden" : s.kind === "oefening" ? ["Oefening", s.artist].filter(Boolean).join(" · ") : (s.artist ? s.artist + " – " : "") + s.title;
+const kicker = s => s.kind === "toonladder" ? "Toonladder" : s.kind === "akkoorden" ? (s.mode === "posities" ? "Akkoorden · posities" : "Akkoorden · wisselen") : s.kind === "oefening" ? ["Oefening", s.artist].filter(Boolean).join(" · ") : (s.artist ? s.artist + " – " : "") + s.title;
 const practiceHref = (s, sec) => "#/oefen/" + encodeURIComponent(s.id) + "/" + encodeURIComponent(sec.key);
 function pinnedParts() {
   const out = [];
@@ -578,7 +578,7 @@ const IVNAME = ["1", "b2", "2", "b3", "3", "4", "b5", "5", "b6", "6", "b7", "7"]
 const OPEN = [40, 45, 50, 55, 59, 64];          // low E → high e (MIDI)
 const STR = ["E", "A", "D", "G", "B", "e"];
 const noteName = (root, type, pc) => {
-  const flat = /b/.test(root) || (SCALES[type].minor ? ["D", "G", "C", "F"] : ["F"]).includes(root);
+  const flat = /b/.test(root) || ((SCALES[type] || QUAL[type] || {}).minor ? ["D", "G", "C", "F"] : ["F"]).includes(root);
   return (flat ? NOTES_F : NOTES_S)[mod12(pc)];
 };
 
@@ -657,7 +657,7 @@ function fretboard(d, notes, label) {
   const lo = hals || minF === 0 ? 0 : minF - 1, hi = hals ? 15 : Math.max(maxF, lo + 4);
   const W = hals ? 46 : 58, G = 26, L = 34, T = 14;
   const width = L + (hi - lo) * W + 12, height = T + 5 * G + 34;
-  const s = sv("svg", { viewBox: "0 0 " + width + " " + height, class: "fb" + (hals ? " hals" : ""), role: "img", "aria-label": scaleTitle(d) });
+  const s = sv("svg", { viewBox: "0 0 " + width + " " + height, class: "fb" + (hals ? " hals" : ""), role: "img", "aria-label": d.title || "hals" });
   const x = f => L + (f - lo) * W, xc = f => f === 0 ? L - 16 : L + (f - lo - .5) * W, y = st => T + (5 - st) * G;
   [3, 5, 7, 9, 15].forEach(f => { if (f > lo && f <= hi) s.append(sv("circle", { cx: xc(f), cy: T + 2.5 * G, r: 5, class: "fb-mark" })); });
   if (12 > lo && 12 <= hi) [1.5, 3.5].forEach(k => s.append(sv("circle", { cx: xc(12), cy: T + k * G, r: 5, class: "fb-mark" })));
@@ -670,14 +670,15 @@ function fretboard(d, notes, label) {
   const dots = {};
   notes.forEach(n => {
     const txt = label === "interval" ? IVNAME[n.d] : label === "noot" ? noteName(d.root, d.type, n.p) : "";
-    const g = sv("g", { class: "fb-dot" + (n.d === 0 ? " root" : n.d === SCALES[d.type].blue ? " blue" : "") + (n.f === 0 ? " open" : "") },
+    const g = sv("g", { class: "fb-dot" + (n.d === 0 ? " root" : n.d === (SCALES[d.type] || {}).blue ? " blue" : "") + (n.f === 0 ? " open" : "") },
       sv("circle", { cx: xc(n.f), cy: y(n.s), r: 11 }),
       txt ? sv("text", { x: xc(n.f), y: y(n.s) + 4.5, "text-anchor": "middle" }, txt) : null);
     dots[n.s + ":" + n.f] = g;
     s.append(g);
   });
-  let last = null;
-  return { svg: s, hit: n => { if (last) last.classList.remove("hit"); last = n ? dots[n.s + ":" + n.f] : null; if (last) last.classList.add("hit"); } };
+  let lit = [];
+  const hitAll = list => { lit.forEach(g => g.classList.remove("hit")); lit = (list || []).map(n => dots[n.s + ":" + n.f]).filter(Boolean); lit.forEach(g => g.classList.add("hit")); };
+  return { svg: s, hit: n => hitAll(n ? [n] : []), hitAll };
 }
 
 // ---- chords ----
@@ -691,6 +692,68 @@ const CHORD_GROUPS = [
   ["Powerchords", { E5: "022xxx", F5: "133xxx", G5: "355xxx", A5: "x022xx", C5: "x355xx", D5: "xx023x" }]
 ];
 const CHORDS = Object.assign({}, ...CHORD_GROUPS.map(g => g[1]));
+// ---- one chord in different places on the neck ----
+const QUAL = {
+  maj:  { name: "majeur", sym: "", iv: [0, 4, 7] },
+  min:  { name: "mineur", sym: "m", iv: [0, 3, 7], minor: true },
+  "7":  { name: "7", sym: "7", iv: [0, 4, 7, 10] },
+  m7:   { name: "m7", sym: "m7", iv: [0, 3, 7, 10], minor: true },
+  maj7: { name: "maj7", sym: "maj7", iv: [0, 4, 7, 11] },
+  dim:  { name: "verminderd", sym: "dim", iv: [0, 3, 6], minor: true },
+  aug:  { name: "overmatig", sym: "aug", iv: [0, 4, 8] },
+  sus2: { name: "sus2", sym: "sus2", iv: [0, 2, 7] },
+  sus4: { name: "sus4", sym: "sus4", iv: [0, 5, 7] }
+};
+// CAGED: the open shapes, moved up so their root becomes the chosen root. [shape, open voicing, root of that open chord]
+const CAGED = {
+  maj:  [["C", "x32010", "C"], ["A", "x02220", "A"], ["G", "320003", "G"], ["E", "022100", "E"], ["D", "xx0232", "D"]],
+  min:  [["C", "x3101x", "C"], ["A", "x02210", "A"], ["G", "310033", "G"], ["E", "022000", "E"], ["D", "xx0231", "D"]],
+  "7":  [["C", "x32310", "C"], ["A", "x02020", "A"], ["G", "320001", "G"], ["E", "020100", "E"], ["D", "xx0212", "D"]],
+  m7:   [["C", "x31313", "C"], ["A", "x02010", "A"], ["E", "020000", "E"], ["D", "xx0211", "D"]],
+  maj7: [["C", "x32000", "C"], ["A", "x02120", "A"], ["G", "320002", "G"], ["E", "021100", "E"], ["D", "xx0222", "D"]]
+};
+const TRIAD_SETS = { gbe: [3, 4, 5], dgb: [2, 3, 4], adg: [1, 2, 3] };
+const FAMILY = { caged: "CAGED-vormen", gbe: "drieklanken G-B-e", dgb: "drieklanken D-G-B", adg: "drieklanken A-D-G" };
+const chordSym = (root, q) => root + QUAL[q].sym;
+const chordLong = (root, q) => q === "maj" ? root + " majeur" : q === "min" ? root + " mineur" : chordSym(root, q);
+const familyOk = (q, fam) => fam === "caged" ? !!CAGED[q] : QUAL[q].iv.length === 3;
+
+function chordVoicings(d) {
+  const r = pcOf(d.root), q = QUAL[d.qual], fam = d.family || "caged";
+  if (!q || !familyOk(d.qual, fam)) return [];
+  const out = [];
+  if (fam === "caged") {
+    CAGED[d.qual].forEach(([shape, open, oroot]) => {
+      const base = open.split("").map(v => v === "x" ? "x" : +v);
+      let shift = mod12(r - pcOf(oroot));
+      const fr = base.map(v => v === "x" ? "x" : v + shift);
+      if (Math.max(...fr.filter(v => v !== "x")) > 17) return;
+      out.push({ name: shape + "-vorm", frets: fr });
+    });
+  } else {
+    const strs = TRIAD_SETS[fam], want = q.iv.map(i => mod12(r + i)).sort().join();
+    for (let a = 0; a <= 15; a++) for (let b = 0; b <= 15; b++) for (let c = 0; c <= 15; c++) {
+      const fs = [a, b, c];
+      if (Math.max(...fs) - Math.min(...fs) > 3) continue;
+      const pcs = fs.map((f, i) => mod12(OPEN[strs[i]] + f));
+      if (pcs.slice().sort().join() !== want) continue;
+      const bass = mod12(pcs[0] - r);
+      const inv = bass === 0 ? "Grondligging" : bass === q.iv[1] ? "1e omkering" : "2e omkering";
+      const fr = ["x", "x", "x", "x", "x", "x"]; strs.forEach((s, i) => { fr[s] = fs[i]; });
+      out.push({ name: inv, frets: fr });
+    }
+  }
+  const low = v => Math.min(...v.frets.filter(f => f !== "x"));
+  return out.sort((x, y) => low(x) - low(y) || Math.max(...x.frets.filter(f => f !== "x")) - Math.max(...y.frets.filter(f => f !== "x")));
+}
+// all chord tones on the neck (for the overview), only on the strings that the voicings use
+function chordToneNotes(d) {
+  const r = pcOf(d.root), iv = QUAL[d.qual].iv, strs = d.family && TRIAD_SETS[d.family] ? TRIAD_SETS[d.family] : [0, 1, 2, 3, 4, 5];
+  const out = [];
+  strs.forEach(s => { for (let f = 0; f <= 15; f++) { const dd = mod12(OPEN[s] + f - r); if (iv.includes(dd)) out.push({ s, f, p: OPEN[s] + f, d: dd }); } });
+  return out;
+}
+
 // "C" or a custom "Hendrix=x76780" → { name, frets: ["x",3,2,0,1,0] }
 function chordOf(c) {
   const [name, shape] = c.includes("=") ? c.split("=") : [c, CHORDS[c]];
@@ -708,7 +771,7 @@ function chordDiagram(ch) {
   s.append(sv("line", { x1: L, x2: L + 5 * W, y1: T, y2: T, class: base === 1 ? "fb-nut" : "fb-fret" }));
   for (let r = 1; r <= rows; r++) s.append(sv("line", { x1: L, x2: L + 5 * W, y1: T + r * H, y2: T + r * H, class: "fb-fret" }));
   for (let i = 0; i < 6; i++) s.append(sv("line", { x1: L + i * W, x2: L + i * W, y1: T, y2: T + rows * H, class: "fb-string" }));
-  if (base > 1) s.append(sv("text", { x: L + 5 * W + 6, y: T + H * .7, class: "cd-base" }, base + "fr"));
+  if (base > 1) s.append(sv("text", { x: L + 5 * W + 9, y: T + H * .7, class: "cd-base" }, base + "fr"));
   // barre: the lowest fret held on 3+ strings, from the first such string to the high e
   const bar = base > 1 || minF > 0 ? minF : 0;
   const barStr = bar ? ch.frets.map((f, i) => f === bar ? i : -1).filter(i => i >= 0) : [];
@@ -754,7 +817,9 @@ function startSeq(bpm, stepsPerBeat, onStep, onStop) {
 }
 
 const isDrill = s => s.kind === "toonladder" || s.kind === "akkoorden";
-const drillTitle = d => d.kind === "toonladder" ? scaleTitle(d) : (d.chords || []).map(c => c.split("=")[0]).join(" – ") + " wisselen";
+const drillTitle = d => d.kind === "toonladder" ? scaleTitle(d)
+  : d.mode === "posities" ? chordLong(d.root, d.qual) + " · " + FAMILY[d.family || "caged"]
+  : (d.chords || []).map(c => c.split("=")[0]).join(" – ") + " wisselen";
 
 // Practice screen content for a scale or chord drill. Returns cards + what the ▶ tempo buttons do.
 function drillCards(item, sec) {
@@ -797,20 +862,44 @@ function drillCards(item, sec) {
              hint: item.pos === "hals" ? "🥁 = metronoom" : "▶ = speelt de toonladder op en neer (achtsten)" };
   }
 
-  // chords
-  const chords = (item.chords || []).map(chordOf).filter(Boolean);
+  // chords: "wisselen" = change between chosen chords; "posities" = one chord in every place on the neck
+  const posMode = item.mode === "posities";
+  const chords = posMode ? chordVoicings(item) : (item.chords || []).map(chordOf).filter(Boolean);
   const beats = +item.beats || 4;
+  let fb = null;
+  const fbBox = el("div", { class: "fb-wrap" });
+  if (posMode) {
+    fb = fretboard({ root: item.root, type: item.qual, pos: "hals", title: item.title }, chordToneNotes(item), prefs.chLabel || "interval");
+    fbBox.append(fb.svg);
+  }
+  const voicingNotes = c => c.frets.map((f, s) => f === "x" ? null : { s, f }).filter(Boolean);
+  const showShape = c => {
+    if (!fb) return;
+    fb.hitAll(c ? voicingNotes(c) : []);
+    const lit = fbBox.querySelectorAll(".fb-dot.hit");
+    if (!lit.length || fbBox.scrollWidth <= fbBox.clientWidth) return;
+    const box = fbBox.getBoundingClientRect(), xs = [...lit].map(g => g.getBoundingClientRect());
+    const mid = (Math.min(...xs.map(r => r.left)) + Math.max(...xs.map(r => r.right))) / 2 - box.left + fbBox.scrollLeft;
+    fbBox.scrollTo({ left: mid - fbBox.clientWidth / 2, behavior: "smooth" });
+  };
+  // posities: walk up the neck and back down
+  const order = posMode && chords.length > 1 ? chords.map((_, i) => i).concat(chords.map((_, i) => i).slice(1, -1).reverse()) : chords.map((_, i) => i);
   const grid = el("div", { class: "chords" });
-  const cells = chords.map(c => { const cell = el("div", { class: "chord" }); cell.append(chordDiagram(c)); grid.append(cell); return cell; });
+  const cells = chords.map(c => {
+    const cell = el("div", { class: "chord" }); cell.append(chordDiagram(c));
+    if (posMode) { cell.onclick = () => { showShape(c); cells.forEach(x => x.classList.toggle("now", x === cell)); }; cell.style.cursor = "pointer"; }
+    grid.append(cell); return cell;
+  });
   const beatBox = el("div", { class: "beats" });
   for (let b = 0; b < beats; b++) beatBox.append(el("i"));
   const mark = (ci, b) => {
     cells.forEach((c, i) => c.classList.toggle("now", i === ci));
+    if (fb && b <= 0) showShape(ci >= 0 ? chords[ci] : null);
     [...beatBox.children].forEach((x, i) => x.classList.toggle("f", i === b));
   };
   const play = (t, btn) => {
     startSeq(t, 1, (i, time, later) => {
-      const ci = Math.floor(i / beats) % chords.length, b = i % beats;
+      const ci = order[Math.floor(i / beats) % order.length], b = i % beats;
       click(time, b === 0);
       if (b === 0) chords[ci].frets.forEach((f, s) => { if (f !== "x") pluck(time + s * .022, OPEN[s] + f, .16, 60 / t * beats); });
       later(time, () => mark(ci, b));
@@ -853,13 +942,28 @@ function drillCards(item, sec) {
   }
   drawOneMin();
 
+  if (!chords.length) return { cards: [el("p", { class: "error" }, "Geen posities gevonden voor dit akkoord. Tik op ✏️ om iets anders te kiezen.")], after: [], play: () => {}, playLabel: "▶", hint: "" };
+  const q = posMode ? QUAL[item.qual] : null;
+  const lblBtn = posMode ? el("button", { class: "small", onclick: () => {
+    prefs.chLabel = prefs.chLabel === "noot" ? "interval" : "noot"; savePrefs();
+    const nf = fretboard({ root: item.root, type: item.qual, pos: "hals", title: item.title }, chordToneNotes(item), prefs.chLabel);
+    fbBox.replaceChild(nf.svg, fb.svg); fb = nf; lblBtn.textContent = "🏷 " + (prefs.chLabel === "noot" ? "Noten" : "Intervallen");
+  } }, "🏷 " + ((prefs.chLabel || "interval") === "noot" ? "Noten" : "Intervallen")) : null;
   const cards = [
     el("section", { class: "card" },
-      el("div", { class: "row", style: "margin:0;justify-content:space-between" }, el("span", { class: "label", style: "margin:0" }, "Akkoorden"), beatBox),
+      el("div", { class: "row", style: "margin:0;justify-content:space-between" }, el("span", { class: "label", style: "margin:0" }, posMode ? "Posities · van laag naar hoog" : "Akkoorden"), beatBox),
       grid,
-      el("p", { class: "hint", style: "margin-top:8px" }, "Elk akkoord " + beats + " tel" + (beats > 1 ? "len" : "") + ". × = niet aanslaan, ○ = open snaar.")),
+      el("p", { class: "hint", style: "margin-top:8px" }, (posMode ? "Tik op een vorm om hem op de hals te zien. " : "") +
+        "Elk akkoord " + beats + " tel" + (beats > 1 ? "len" : "") + ". × = niet aanslaan, ○ = open snaar.")),
+    posMode ? el("section", { class: "card" },
+      el("div", { class: "row", style: "margin:0;justify-content:space-between" }, el("span", { class: "label", style: "margin:0" }, "Akkoordtonen op de hals"), lblBtn),
+      fbBox,
+      el("p", { class: "hint", style: "margin-top:8px" }, chordSym(item.root, item.qual) + " = " +
+        q.iv.map(i => noteName(item.root, item.qual, pcOf(item.root) + i) + " (" + (i === 8 ? "#5" : IVNAME[i]) + ")").join(" · ") +
+        ". Rood = grondtoon, geel = de vorm die nu speelt.")) : null
   ];
-  return { cards, after: chords.length > 1 ? [oneMin] : [], play, playLabel: "▶", hint: "▶ = metronoom, wisselt elke " + beats + " tellen" };
+  return { cards, after: !posMode && chords.length > 1 ? [oneMin] : [], play, playLabel: "▶",
+           hint: posMode ? "▶ = speelt elke vorm, van laag naar hoog en terug" : "▶ = metronoom, wisselt elke " + beats + " tellen" };
 }
 
 // List view of a drill (inside its row)
@@ -868,7 +972,7 @@ function drillView(item) {
   const sec = partsOf(item)[0], st = secState(item, sec.key);
   let preview;
   if (item.kind === "toonladder") preview = fretboard(item, scaleNotes(item.root, item.type, item.pos), "noot").svg;
-  else { preview = el("div", { class: "chords" }); (item.chords || []).map(chordOf).filter(Boolean).forEach(c => preview.append(el("div", { class: "chord" }, chordDiagram(c)))); }
+  else { preview = el("div", { class: "chords" }); (item.mode === "posities" ? chordVoicings(item) : (item.chords || []).map(chordOf).filter(Boolean)).forEach(c => preview.append(el("div", { class: "chord" }, chordDiagram(c)))); }
   put(body, el("div", { class: "fb-wrap" }, preview),
     el("div", { class: "row" },
       el("a", { class: "btn small primary", href: practiceHref(item, sec) }, "▶ Oefen"),
@@ -907,6 +1011,7 @@ function drillForm(kind, item) {
         "Pentatonisch = 2 noten per snaar (de 5 bekende ‘boxen’), 7-tonig = 3 noten per snaar."));
     read = () => ({ root: root.value, type: type.value, pos: pos.value });
   } else {
+    let mode = s.mode || "wisselen";
     let chosen = (s.chords || []).slice();
     const beats = sel([["1", "1 tel"], ["2", "2 tellen"], ["4", "4 tellen (1 maat)"], ["8", "8 tellen (2 maten)"]], String(s.beats || 4));
     const chosenBox = el("div", { class: "chips", style: "margin:0 0 8px" });
@@ -929,17 +1034,46 @@ function drillForm(kind, item) {
       if (!chordOf(v)) return toast("Schrijf het als naam=x32010 (6 snaren, lage E eerst, x = niet spelen)", 4000);
       chosen.push(v); custom.value = ""; draw();
     };
-    draw();
-    content.push(el("label", { class: "field" }, "Wisselen tussen", chosenBox), preview,
-      field("Elk akkoord", beats), groups,
+    // posities
+    const proot = sel(ROOTS.map(r => [r, r]), s.root || "C");
+    const qual = sel(Object.entries(QUAL).map(([k, v]) => [k, v.name]), s.qual || "maj");
+    const fam = sel(Object.entries(FAMILY).map(([k, v]) => [k, v.charAt(0).toUpperCase() + v.slice(1)]), s.family || "caged");
+    const famHint = el("p", { class: "hint" });
+    const posPreview = el("div", { class: "fb-wrap", style: "margin:4px 0 12px" });
+    const drawPos = () => {
+      [...fam.options].forEach(o => { o.disabled = !familyOk(qual.value, o.value); });
+      if (!familyOk(qual.value, fam.value)) fam.value = familyOk(qual.value, "caged") ? "caged" : "gbe";
+      famHint.textContent = fam.value === "caged"
+        ? "Het hele akkoord in de 5 vormen van open akkoorden (C, A, G, E, D), verschoven zodat de grondtoon klopt. Samen dekken ze de hele hals."
+        : "Het akkoord op 3 snaren, in alle omkeringen (grondtoon, terts of kwint onderaan). Klein, overal bruikbaar, ideaal voor ritme en solo's.";
+      posPreview.textContent = "";
+      const g = el("div", { class: "chords" });
+      chordVoicings({ root: proot.value, qual: qual.value, family: fam.value }).forEach(c => g.append(el("div", { class: "chord" }, chordDiagram(c))));
+      posPreview.append(g);
+    };
+    proot.onchange = qual.onchange = fam.onchange = drawPos;
+    draw(); drawPos();
+    const wisselPanel = el("div", null, el("label", { class: "field" }, "Wisselen tussen", chosenBox), preview, groups,
       el("label", { class: "field", style: "margin-top:12px" }, "Eigen akkoord", el("div", { class: "row", style: "margin:4px 0 0;flex-wrap:nowrap" }, custom,
         el("button", { class: "small", type: "button", onclick: addCustom }, "+"))),
       el("p", { class: "hint" }, "Fretten van lage E naar hoge e, x = niet spelen, 0 = open."));
-    read = () => chosen.length ? { chords: chosen.slice(), beats: +beats.value } : null;
+    const posPanel = el("div", null,
+      el("div", { class: "grid3" }, field("Grondtoon", proot), field("Soort", qual), field("Vormen", fam)), famHint, posPreview);
+    const segW = el("button", { type: "button" }, "⇄ Wisselen"), segP = el("button", { type: "button" }, "↕ Posities");
+    const setMode = m => {
+      mode = m; segW.classList.toggle("on", m === "wisselen"); segP.classList.toggle("on", m === "posities");
+      wisselPanel.style.display = m === "wisselen" ? "" : "none"; posPanel.style.display = m === "posities" ? "" : "none";
+    };
+    segW.onclick = () => setMode("wisselen"); segP.onclick = () => setMode("posities");
+    setMode(mode);
+    content.push(el("div", { class: "seg" }, segW, segP), wisselPanel, posPanel, field("Elk akkoord / elke vorm", beats));
+    read = () => mode === "posities"
+      ? (chordVoicings({ root: proot.value, qual: qual.value, family: fam.value }).length ? { mode, root: proot.value, qual: qual.value, family: fam.value, beats: +beats.value } : null)
+      : (chosen.length ? { mode, chords: chosen.slice(), beats: +beats.value } : null);
   }
   const save = async () => {
     const d = read();
-    if (!d) return toast("Kies minstens één akkoord");
+    if (!d) return toast(kind === "akkoorden" ? "Kies minstens één akkoord" : "Kies een toonladder");
     const data = Object.assign({ kind, updated: Date.now() }, d);
     data.title = drillTitle(data);
     const id = s.id || slug(data.title).slice(0, 40) + "-" + rid().slice(0, 4);
@@ -952,7 +1086,7 @@ function drillForm(kind, item) {
     try { await store.deleteSong(s.id); ov.remove(); if (location.hash.startsWith("#/oefen/")) location.hash = "#/"; await reload(); }
     catch (e) { toast("Verwijderen mislukt: " + (e.code || e.message)); }
   };
-  const ov = overlay((item ? "Bewerken: " : "Nieuw: ") + (kind === "toonladder" ? "toonladder" : "akkoorden wisselen"), ...content,
+  const ov = overlay((item ? "Bewerken: " : "Nieuw: ") + (kind === "toonladder" ? "toonladder" : "akkoorden"), ...content,
     el("div", { class: "row" },
       el("button", { class: "primary", onclick: save }, item ? "Opslaan" : "📌 Oefenen"),
       el("button", { onclick: () => ov.remove() }, "Annuleren"),
@@ -1142,7 +1276,7 @@ function listScreen() {
   app.append(el("p", { class: "label" }, "Toonladders & akkoorden"));
   app.append(el("div", { class: "row", style: "margin:0 0 10px" },
     el("button", { onclick: () => drillForm("toonladder") }, "🎼 Toonladder oefenen"),
-    el("button", { onclick: () => drillForm("akkoorden") }, "♯ Akkoorden wisselen")));
+    el("button", { onclick: () => drillForm("akkoorden") }, "♯ Akkoorden")));
   // pinned ones are already under "Nu oefenen"; here only the others (paused or learned), to pick up again
   drills.filter(s => !secState(s, "main").pin).forEach(s => app.append(itemRow(s)));
   if (songsL.length) { app.append(el("p", { class: "label" }, "Liedjes")); songsL.forEach(s => app.append(itemRow(s))); }
