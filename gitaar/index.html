@@ -152,6 +152,15 @@
   details.resting > summary { cursor: pointer; color: var(--muted); font-weight: 700; padding: 8px 2px; font-size: .95rem; }
   .miclvl { display: inline-block; width: 46px; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
   .miclvl i { display: block; height: 100%; width: 0; background: var(--ok); transition: width .05s; }
+  pre.tab.sheet { line-height: 1.25; }
+  .pdrow { display: flex; align-items: center; gap: 10px; background: #fff; border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
+  .pdrow .grow { flex: 1; min-width: 0; }
+  details.lyrics > summary { list-style: none; }
+  details.lyrics > summary::-webkit-details-marker { display: none; }
+  details.lyrics > summary::after { content: " ▾"; }
+  details.lyrics[open] > summary::after { content: " ▴"; }
+  .lyrics-text { white-space: pre-wrap; margin-top: 10px; line-height: 1.5; }
+  .field textarea.lyrics-in { min-height: 120px; font: 15px/1.45 system-ui, sans-serif; white-space: pre-wrap; }
   .roman { text-align: center; font-weight: 800; color: var(--accent); font-size: .95rem; margin-bottom: -6px; }
   .notebig { font-size: 2.6rem; font-weight: 800; line-height: 1.1; margin-top: 4px; }
   .notesub { color: var(--muted); font-weight: 600; min-height: 1.4em; }
@@ -275,6 +284,7 @@ function parseSections(tab) {
   };
   for (const line of lines) {
     const h = line.match(/^\s*\[([^\]]{1,40})\]\s*$/);
+    if (h && isChordName(h[1])) { if (!cur) push("Begin"); cur.lines.push(line); continue; }
     if (h) { push(h[1].trim()); continue; }
     if (!cur) { if (!line.trim()) continue; push("Begin"); }
     cur.lines.push(line);
@@ -1640,13 +1650,14 @@ function practiceScreen(song, sec) {
   // tab text, with a size switch (remembered on this device)
   let tabCard = null;
   if (sec.text) {
-    const pre = el("pre", { class: "tab", style: "font-size:" + (prefs.font || 15) + "px" }, sec.text);
+    const sheet = hasInlineChords(sec.text);
+    const pre = el("pre", { class: "tab" + (sheet ? " sheet" : ""), style: "font-size:" + (prefs.font || 15) + "px" }, sheetText(song, sec.text));
     const size = d => { prefs.font = Math.max(10, Math.min(26, (prefs.font || 15) + d)); savePrefs(); pre.style.fontSize = prefs.font + "px"; };
     tabCard = el("section", { class: "card" },
       el("div", { class: "row", style: "margin:0;justify-content:space-between" },
-        el("span", { class: "label", style: "margin:0" }, "Tab"),
+        el("span", { class: "label", style: "margin:0" }, sheet ? "Akkoorden & tekst" : "Tab"),
         el("span", { class: "sizer" }, el("button", { class: "small", onclick: () => size(-1) }, "A−"), el("button", { class: "small", onclick: () => size(1) }, "A+"))),
-      pre);
+      sheetTools(song, sec.text, () => route()), pre);
   }
 
   // tempo ladder
@@ -1680,7 +1691,8 @@ function practiceScreen(song, sec) {
     idx < pins.length - 1 ? el("a", { class: "btn small", href: practiceHref(...pins[idx + 1]), onclick: replaceNav }, "Volgend stuk: " + pins[idx + 1][1].title + " →") : el("span")) : null;
 
   if (drill) put(app, head, intro, drill.cards, steps, drill.after || [], nav);
-  else put(app, head, intro, tabCard, filesBlock(song, st.pages), steps, videoCard, nav);
+  else put(app, head, intro, tabCard, filesBlock(song, st.pages), steps, videoCard,
+    song.lyrics ? lyricsCard(song) : null, nav);
   keepAwake(true);
 }
 // prev/next replaces the current history entry, so "back" still goes straight to the list
@@ -1689,6 +1701,334 @@ function replaceNav(e) {
   e.preventDefault();
   history.replaceState(history.state, "", e.currentTarget.getAttribute("href"));
   route();
+}
+
+// ================= chord sheets (chords above lyrics), transposing, lyrics =================
+// A sheet line like "A[G]mazing grace, how [C]sweet the [G]sound" (ChordPro style) is shown as
+//    G               C        G
+//   Amazing grace, how sweet the sound
+const CHORD_RE = /^[A-G][#b]?(m|maj7|maj9|m7b5|m7|m6|m9|7|6|9|11|13|dim7?|°|aug|\+|sus2|sus4|add9|5)*(\/[A-G][#b]?)?$/;
+const isChordName = t => CHORD_RE.test(String(t).trim());
+const hasInlineChords = text => /\[[A-G][#b]?[^\]\s]{0,8}\][^\n]*\S|\S[^\n]*\[[A-G][#b]?[^\]\s]{0,8}\]/.test(text || "");
+// spell the new chords like the new key does: Ab major has Db (not C#), E major has C#m (not Dbm)
+let sheetFlat = false;
+function keyIsFlat(firstChord, semis) {
+  const m = String(firstChord || "").match(/^([A-G][#b]?)(m(?!aj))?/);
+  if (!m) return false;
+  const pc = mod12(pcOf(m[1]) + semis);
+  return m[2] ? [2, 7, 0, 5, 10, 3].includes(pc) : [5, 10, 3, 8, 1, 6].includes(pc);
+}
+function transposeChord(name, semis) {
+  if (!semis) return name;
+  const N = sheetFlat ? NOTES_F : NOTES_S;
+  return name.replace(/^([A-G][#b]?)([^/]*)(?:\/([A-G][#b]?))?$/, (x, r, q, bass) =>
+    N[mod12(pcOf(r) + semis)] + q + (bass ? "/" + N[mod12(pcOf(bass) + semis)] : ""));
+}
+const firstChordOf = text => { const m = String(text || "").match(/\[([A-G][#b]?[^\]\s]*)\]/); return m ? m[1] : null; };
+const setSheetKey = (song, semis) => { sheetFlat = keyIsFlat(firstChordOf(song.tab), semis); };
+function renderSheet(text, semis, chordsOnly) {
+  return String(text || "").split("\n").map(line => {
+    if (!/\[[^\]]+\]/.test(line)) return chordsOnly && line.trim() ? null : line;
+    let lyr = "", chl = "";
+    const parts = line.split(/\[([^\]]+)\]/);          // text, chord, text, chord, …
+    lyr = parts[0];
+    const chords = [];
+    for (let i = 1; i < parts.length; i += 2) {
+      const ch = isChordName(parts[i]) ? transposeChord(parts[i].trim(), semis) : parts[i];
+      chords.push(ch);
+      let col = lyr.length;
+      if (chl.length && col < chl.length + 1) { lyr = lyr.padEnd(chl.length + 1); col = lyr.length; }
+      chl = chl.padEnd(col) + ch;
+      lyr += parts[i + 1] || "";
+    }
+    if (chordsOnly) return chords.join("   ");
+    return lyr.trim() ? chl + "\n" + lyr : chl;
+  }).filter(l => l != null).join("\n");
+}
+// all chords used in a text (in order of first appearance), transposed
+function sheetChords(text, semis) {
+  const out = [];
+  String(text || "").replace(/\[([^\]]+)\]/g, (x, c) => { c = c.trim(); if (isChordName(c)) { const t = transposeChord(c, semis); if (!out.includes(t)) out.push(t); } });
+  return out;
+}
+// "F#m7" → a diagram shape (from the chord list, else built)
+function shapeForName(name) {
+  const c = chordOf(name);
+  if (c) return c;
+  const m = name.match(/^([A-G][#b]?)([^/]*)/);
+  if (!m) return null;
+  const q = { "": "maj", m: "min", "7": "7", m7: "m7", maj7: "maj7", dim: "dim", "°": "dim", aug: "aug", "+": "aug", sus2: "sus2", sus4: "sus4", m7b5: "m7b5", "5": "maj" }[m[2]] || (m[2].startsWith("m") ? "min" : "maj");
+  const sh = shapeFor(m[1], q, "open", 6);
+  return sh ? { name, frets: sh.frets } : null;
+}
+const songSemis = s => +s.transpose || 0;
+
+// how a part's text is shown: tab as is; chord sheets rendered (optionally chords only), transposed
+function sheetText(song, text) {
+  if (!hasInlineChords(text)) return text;
+  setSheetKey(song, songSemis(song));
+  return renderSheet(text, songSemis(song), prefs.chordsOnly);
+}
+// controls for chord sheets: key up/down + lyrics on/off, and the chords of the song as tappable diagrams
+function sheetTools(song, text, onChange) {
+  if (!hasInlineChords(text)) return null;
+  const semis = songSemis(song);
+  const setT = async d => {
+    song.transpose = ((semis + d) % 12 + 12) % 12; if (song.transpose > 6) song.transpose -= 12;
+    try { await store.saveSong(song.id, { transpose: song.transpose }); } catch (e) { toast("Opslaan mislukt"); }
+    onChange();
+  };
+  const grid = el("div", { class: "chords" });
+  setSheetKey(song, semis);
+  sheetChords(text, semis).map(shapeForName).filter(Boolean).forEach(c => grid.append(chordCell(c)));
+  return el("div", null,
+    el("div", { class: "row", style: "margin:4px 0 6px" },
+      el("span", { class: "hint", style: "margin:0" }, "Toonsoort"),
+      el("button", { class: "small", onclick: () => setT(-1) }, "−"),
+      el("span", { class: "chip" }, (() => { const fc = firstChordOf(song.tab); setSheetKey(song, semis); const k = fc ? transposeChord(fc.replace(/^([A-G][#b]?m?)(?!aj).*$/, "$1"), semis) : "";
+        return (k ? "in " + k : "") + (semis ? " (" + (semis > 0 ? "+" : "") + semis + ")" : " (origineel)"); })()),
+      el("button", { class: "small", onclick: () => setT(1) }, "+"),
+      el("button", { class: "small" + (prefs.chordsOnly ? " on" : ""), onclick: () => { prefs.chordsOnly = !prefs.chordsOnly; savePrefs(); onChange(); } },
+        prefs.chordsOnly ? "📝 Tekst tonen" : "📝 Alleen akkoorden")),
+    grid);
+}
+
+// ---- lyrics lookup (only when you ask for it or add a song; the text stays in your own Firebase) ----
+async function fetchJSON(url, ms) {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms || 8000);
+  try { const r = await fetch(url, { signal: ctl.signal }); if (!r.ok) return null; return await r.json(); }
+  catch (e) { return null; } finally { clearTimeout(t); }
+}
+async function lookupLyrics(artist, title) {
+  if (!title) return null;
+  const q = "artist_name=" + encodeURIComponent(artist || "") + "&track_name=" + encodeURIComponent(title);
+  let r = await fetchJSON("https://lrclib.net/api/get?" + q);
+  if (r && r.plainLyrics) return { text: r.plainLyrics, source: "LRCLIB" };
+  const list = await fetchJSON("https://lrclib.net/api/search?" + q);
+  const hit = Array.isArray(list) && list.find(x => x.plainLyrics);
+  if (hit) return { text: hit.plainLyrics, source: "LRCLIB" };
+  if (artist) {
+    r = await fetchJSON("https://api.lyrics.ovh/v1/" + encodeURIComponent(artist) + "/" + encodeURIComponent(title));
+    if (r && r.lyrics) return { text: r.lyrics.replace(/\r/g, "").replace(/\n{3,}/g, "\n\n").trim(), source: "lyrics.ovh" };
+  }
+  return null;
+}
+async function findLyricsFor(song, quiet) {
+  const t = quiet ? null : toast("Tekst zoeken…", 8000);
+  const r = await lookupLyrics(song.artist, song.title);
+  t && t.remove();
+  if (!r) { if (!quiet) toast("Geen tekst gevonden voor ‘" + song.title + "’. Je kan hem zelf plakken via ✏️ Bewerken.", 4000); return false; }
+  try { await store.saveSong(song.id, { lyrics: r.text, lyricsSource: r.source }); } catch (e) { toast("Opslaan mislukt"); return false; }
+  song.lyrics = r.text; song.lyricsSource = r.source;
+  toast("📝 Tekst gevonden", 2500);
+  return true;
+}
+function lyricsCard(song) {
+  if (!song.lyrics) return null;
+  const d = el("details", { class: "card lyrics", open: !!prefs.lyricsOpen },
+    el("summary", { class: "label", style: "margin:0;cursor:pointer" }, "📝 Songtekst"),
+    el("div", { class: "lyrics-text" }, song.lyrics),
+    song.lyricsSource ? el("p", { class: "hint", style: "margin-top:8px" }, "Bron: " + song.lyricsSource + ". Alleen voor jezelf om mee te oefenen.") : null);
+  d.addEventListener("toggle", () => { prefs.lyricsOpen = d.open; savePrefs(); });
+  return d;
+}
+
+// ---- songs that are free to use (public domain: traditional, or old enough) ----
+const PD_SONGS = [
+  { title: "Amazing Grace", artist: "John Newton (1779)", bpm: 80, notes: "3/4-maat. Publiek domein.", tab:
+`[Vers 1]
+A[G]mazing grace, how [C]sweet the [G]sound
+That saved a wretch like [D]me
+I [G]once was lost, but [C]now am [G]found
+Was [Em]blind, but [D]now I [G]see
+[Vers 2]
+'Twas [G]grace that taught my [C]heart to [G]fear
+And grace my fears re[D]lieved
+How [G]precious did that [C]grace ap[G]pear
+The [Em]hour I [D]first be[G]lieved
+[Vers 3]
+Through [G]many dangers, [C]toils and [G]snares
+I have already [D]come
+'Tis [G]grace hath brought me [C]safe thus [G]far
+And [Em]grace will [D]lead me [G]home` },
+  { title: "When the Saints Go Marching In", artist: "Traditioneel", bpm: 110, notes: "Publiek domein.", tab:
+`[Refrein]
+Oh when the [G]saints go marching in
+Oh when the saints go marching [D]in
+Oh Lord, I [G]want to [G7]be in that [C]number
+When the [G]saints go [D]marching [G]in
+[Vers]
+Oh when the [G]sun refuse to shine
+Oh when the sun refuse to [D]shine
+Oh Lord, I [G]want to [G7]be in that [C]number
+When the [G]sun re[D]fuse to [G]shine` },
+  { title: "Scarborough Fair", artist: "Traditioneel", bpm: 90, notes: "3/4-maat. Traditionele tekst, publiek domein.", tab:
+`[Vers 1]
+[Am]Are you going to [G]Scarborough [Am]Fair?
+[C]Parsley, [Am]sage, rose[D]mary and [Am]thyme
+Re[Am]member me to [C]one who lives [G]there
+[Am]She once was a [G]true love of [Am]mine
+[Vers 2]
+[Am]Tell her to make me a [G]cambric [Am]shirt
+[C]Parsley, [Am]sage, rose[D]mary and [Am]thyme
+With[Am]out no seams nor [C]needle[G]work
+[Am]Then she'll be a [G]true love of [Am]mine` },
+  { title: "Greensleeves", artist: "Traditioneel (16e eeuw)", bpm: 90, notes: "3/4-maat. Publiek domein.", tab:
+`[Vers]
+A[Am]las, my [G]love, you [F]do me [E]wrong
+To [Am]cast me [G]off dis[F]courteous[E]ly
+And [Am]I have [G]loved you [F]oh so [E]long
+De[Am]lighting [E]in your [Am]company
+[Refrein]
+[C]Greensleeves was [G]all my [Am]joy
+And [E]Greensleeves was my de[E7]light
+[C]Greensleeves was my [G]heart of [Am]gold
+And [Am]who but my [E]lady [Am]Greensleeves` },
+  { title: "Danny Boy", artist: "Fred Weatherly (1913)", bpm: 70, notes: "Publiek domein.", tab:
+`[Vers 1]
+Oh Danny [C]boy, the pipes, the [C7]pipes are [F]calling
+From glen to [C]glen, and down the [Am]mountain [G]side
+The summer's [C]gone, and all the [C7]roses [F]falling
+It's you, it's [C]you must [G]go and I must [C]bide
+[Vers 2]
+But come ye [C]back when summer's [F]in the [C]meadow
+Or when the [Am]valley's hushed and [Dm]white with [G]snow
+'Tis I'll be [C]here in sunshine [F]or in [C]shadow
+Oh Danny [C]boy, oh [F]Danny boy, I [G]love you [C]so` },
+  { title: "Swing Low, Sweet Chariot", artist: "Traditioneel (spiritual)", bpm: 80, notes: "Publiek domein.", tab:
+`[Refrein]
+Swing [D]low, sweet [G]chari[D]ot
+Coming for to carry me [A]home
+Swing [D]low, sweet [G]chari[D]ot
+Coming for to [A]carry me [D]home
+[Vers]
+I [D]looked over Jordan, and [G]what did I [D]see
+Coming for to carry me [A]home
+A [D]band of angels [G]coming after [D]me
+Coming for to [A]carry me [D]home` },
+  { title: "Will the Circle Be Unbroken", artist: "Habershon & Gabriel (1907)", bpm: 100, notes: "Publiek domein (versie van 1907).", tab:
+`[Vers]
+There are [G]loved ones in the [G7]glory
+Whose dear [C]forms you often [G]miss
+When you close your earthly story
+Will you [G]join them [D]in their [G]bliss?
+[Refrein]
+Will the [G]circle be un[G7]broken
+By and [C]by, Lord, by and [G]by?
+There's a better home a-waiting
+In the [G]sky, Lord, [D]in the [G]sky` },
+  { title: "Red River Valley", artist: "Traditioneel", bpm: 100, notes: "Publiek domein.", tab:
+`[Vers]
+From this [C]valley they say you are [G7]going
+We will miss your bright eyes and sweet [C]smile
+For they say you are taking the [F]sunshine
+That has [C]brightened our [G7]pathway a [C]while
+[Refrein]
+Come and [C]sit by my side if you [G7]love me
+Do not hasten to bid me a[C]dieu
+But remember the Red River [F]Valley
+And the [C]cowboy who [G7]loved you so [C]true` },
+  { title: "Auld Lang Syne", artist: "Robert Burns (1788)", bpm: 80, notes: "Publiek domein.", tab:
+`[Vers]
+Should [G]auld acquaintance be for[D]got
+And [G]never brought to [C]mind?
+Should [G]auld acquaintance be for[D]got
+And [Em]days of [C]auld [D]lang [G]syne?
+[Refrein]
+For [G]auld lang syne, my [D]dear
+For [G]auld lang [C]syne
+We'll [G]take a cup o' kindness [D]yet
+For [Em]days of [C]auld [D]lang [G]syne` },
+  { title: "Oh! Susanna", artist: "Stephen Foster (1848)", bpm: 120, notes: "Publiek domein.", tab:
+`[Vers 1]
+I [G]come from Alabama with my [D]banjo on my knee
+I'm [G]going to Louisiana, my [D]true love [D7]for to [G]see
+[Vers 2]
+It [G]rained all night the day I left, the [D]weather it was dry
+The [G]sun so hot I froze to death, Su[D]sanna, [D7]don't you [G]cry
+[Refrein]
+Oh, Su[C]sanna, oh [G]don't you cry for [D]me
+For I [G]come from Alabama with my [D]banjo [D7]on my [G]knee` },
+  { title: "Drunken Sailor", artist: "Traditioneel (shanty)", bpm: 120, notes: "Publiek domein.", tab:
+`[Vers 1]
+[Dm]What shall we do with a drunken sailor?
+[C]What shall we do with a drunken sailor?
+[Dm]What shall we do with a drunken sailor
+[F]Ear-[C]ly in the [Dm]morning?
+[Refrein]
+[Dm]Way hay and up she rises
+[C]Way hay and up she rises
+[Dm]Way hay and up she rises
+[F]Ear-[C]ly in the [Dm]morning
+[Vers 2]
+[Dm]Put him in the longboat till he's sober
+[C]Put him in the longboat till he's sober
+[Dm]Put him in the longboat till he's sober
+[F]Ear-[C]ly in the [Dm]morning` },
+  { title: "Michael, Row the Boat Ashore", artist: "Traditioneel (spiritual)", bpm: 90, notes: "Publiek domein.", tab:
+`[Refrein]
+[C]Michael, row the boat a[F]shore, Halle[C]lujah
+Michael, row the boat a[G]shore, Halle[C]lujah
+[Vers]
+[C]Sister, help to trim the [F]sail, Halle[C]lujah
+Sister, help to trim the [G]sail, Halle[C]lujah` },
+  { title: "Clementine", artist: "Traditioneel", bpm: 100, notes: "3/4-maat. Publiek domein.", tab:
+`[Vers]
+In a [G]cavern, in a canyon, excavating for a [D]mine
+Dwelt a [G]miner, forty-niner, and his [D]daughter [G]Clementine
+[Refrein]
+Oh my [G]darling, oh my darling, oh my darling Clemen[D]tine
+You are [G]lost and gone forever, dreadful [D]sorry, [G]Clementine` },
+  { title: "Silent Night", artist: "Franz Gruber (1818)", bpm: 70, notes: "3/4-maat. Engelse tekst van J. F. Young (1859), publiek domein.", tab:
+`[Vers 1]
+[C]Silent night, holy night
+[G]All is calm, [C]all is bright
+[F]Round yon virgin [C]mother and child
+[F]Holy infant so [C]tender and mild
+[G]Sleep in heavenly [C]peace
+Sleep in [G]heavenly [C]peace` },
+  { title: "Jingle Bells", artist: "James Lord Pierpont (1857)", bpm: 130, notes: "Publiek domein.", tab:
+`[Vers]
+[G]Dashing through the snow, in a [C]one-horse open sleigh
+[D]O'er the fields we go, [G]laughing all the way
+[G]Bells on bobtail ring, [C]making spirits bright
+What [D]fun it is to ride and sing a [G]sleighing song to[D]night, oh
+[Refrein]
+[G]Jingle bells, jingle bells, jingle all the way
+[C]Oh what fun it [G]is to ride in a [A]one-horse open [D]sleigh, hey!
+[G]Jingle bells, jingle bells, jingle all the way
+[C]Oh what fun it [G]is to ride in a [D]one-horse open [G]sleigh` },
+  { title: "Altijd is Kortjakje ziek", artist: "Traditioneel", bpm: 100, notes: "Publiek domein.", tab:
+`[Lied]
+[C]Altijd is [F]Kortjakje [C]ziek
+[F]Midden in de [C]week maar [G]'s zondags [C]niet
+[C]'s Zondags [F]gaat zij [C]naar de [G]kerk
+[C]Met haar [F]boek vol [C]zilver[G]werk
+[C]Altijd is [F]Kortjakje [C]ziek
+[F]Midden in de [C]week maar [G]'s zondags [C]niet` }
+];
+function pdLibrary() {
+  const have = new Set(songs.map(s => s.title));
+  const list = el("div");
+  PD_SONGS.forEach(p => {
+    const chords = sheetChords(p.tab, 0);
+    list.append(el("div", { class: "pdrow" },
+      el("div", { class: "grow" }, el("div", { style: "font-weight:700" }, p.title),
+        el("div", { class: "hint", style: "margin:0" }, p.artist + " · " + chords.join(" "))),
+      have.has(p.title) ? el("span", { class: "chip ok" }, "✓ toegevoegd")
+        : el("button", { class: "small primary", onclick: async e => {
+            e.target.disabled = true;
+            const id = slug(p.title).slice(0, 40) + "-" + rid().slice(0, 4);
+            const data = { kind: "liedje", artist: p.artist, title: p.title, bpm: p.bpm, tuning: "Standaard", capo: 0,
+              notes: p.notes, tab: p.tab, pd: true, files: [], ug: "", video: "", created: Date.now(), updated: Date.now(), sections: {} };
+            try { await store.saveSong(id, data); openSongs.add(id); ov.remove(); await reload(); toast("‘" + p.title + "’ toegevoegd"); }
+            catch (err) { e.target.disabled = false; toast("Opslaan mislukt: " + (err.code || err.message)); }
+          } }, "+ Toevoegen")));
+  });
+  const ov = overlay("Liedjes zonder copyright",
+    el("p", { class: "hint", style: "margin-top:0" }, "Traditionele en oude liedjes (publiek domein): met akkoorden én tekst, vrij te gebruiken. " +
+      "Handig om akkoordwissels in een echt liedje te oefenen. Met − / + zet je ze in een andere toonsoort."),
+    list, el("div", { class: "row" }, el("button", { onclick: () => ov.remove() }, "Sluiten")));
 }
 
 // ================= list screen =================
@@ -1702,7 +2042,10 @@ function songView(song) {
     el("div", { class: "row", style: "margin-bottom:8px" },
       song.ug ? el("a", { class: "btn small", href: song.ug, target: "_blank", rel: "noopener" }, "📖 Ultimate Guitar ↗") : null,
       videoBlock(song, 0, "Video"),
-      el("button", { class: "small", onclick: () => songForm(song) }, "✏️ Bewerken")));
+      !song.lyrics && !song.pd && song.title ? el("button", { class: "small", onclick: async () => { if (await findLyricsFor(song)) route(); } }, "🔎 Tekst zoeken") : null,
+      el("button", { class: "small", onclick: () => songForm(song) }, "✏️ Bewerken")),
+    sheetTools(song, song.tab, () => route()),
+    lyricsCard(song));
 
   const parts = partsOf(song);
   if (!parts.length) body.append(el("p", { class: "empty" }, "Nog geen tab of blad. Tik op ✏️ Bewerken om er een toe te voegen."));
@@ -1714,7 +2057,7 @@ function songView(song) {
         el("button", { class: "small" + (st.pin ? " pin-on" : ""), title: st.pin ? "Uit ‘Nu oefenen’ halen" : "Bij ‘Nu oefenen’ zetten",
           onclick: () => setSec(song, sec.key, { pin: !st.pin, done: st.pin ? st.done : false }) }, st.pin ? "📌" : "📌 Vastzetten"),
         el("a", { class: "btn small primary", href: practiceHref(song, sec) }, "▶ Oefen")),
-      sec.text ? el("pre", { class: "tab" }, sec.text) : null));
+      sec.text ? el("pre", { class: "tab" + (hasInlineChords(sec.text) ? " sheet" : "") }, sheetText(song, sec.text)) : null));
   });
   return body;
 }
@@ -1801,7 +2144,11 @@ function listScreen() {
     resting.forEach(s => box.append(itemRow(s)));
     app.append(box);
   }
-  if (songsL.length) { app.append(el("p", { class: "label" }, "Liedjes")); songsL.forEach(s => app.append(itemRow(s))); }
+  app.append(el("div", { class: "row", style: "margin:24px 0 8px;justify-content:space-between" },
+    el("span", { class: "label", style: "margin:0" }, "Liedjes"),
+    el("button", { class: "small", onclick: pdLibrary }, "📚 Liedjes zonder copyright")));
+  if (!songsL.length) app.append(el("p", { class: "empty" }, "Nog geen liedjes. Voeg er een toe met + Toevoegen, of kies een vrij liedje hierboven."));
+  songsL.forEach(s => app.append(itemRow(s)));
   if (exL.length) { app.append(el("p", { class: "label" }, "Oefeningen")); exL.forEach(s => app.append(itemRow(s))); }
 }
 
@@ -1893,9 +2240,11 @@ function songForm(song) {
     ug: el("input", { value: s.ug || "", type: "url", placeholder: "https://tabs.ultimate-guitar.com/…" }),
     video: el("input", { value: s.video || "", type: "url", placeholder: "YouTube-link (les of origineel)" }),
     notes: el("input", { value: s.notes || "", placeholder: "bv. les van … / speel mee met het origineel" }),
+    lyrics: el("textarea", { spellcheck: "false", class: "lyrics-in", placeholder: "Leeg laten: bij een nieuw liedje zoekt de pagina de tekst zelf op." }),
     tab: el("textarea", { spellcheck: "false", placeholder: "[Intro]\ne|-----------------|\nB|-----------------|\n…\n\n[Riff 1]\n…" })
   };
   f.tab.value = s.tab || "";
+  f.lyrics.value = s.lyrics || "";
 
   // files: keep existing, add new, remove
   let files = (s.files || []).slice();
@@ -1961,12 +2310,18 @@ function songForm(song) {
       const data = {
         kind, artist: f.artist.value.trim(), title: f.title.value.trim(), tuning: f.tuning.value.trim(),
         capo: +f.capo.value || 0, bpm: +f.bpm.value || null, ug: f.ug.value.trim(), video: f.video.value.trim(),
-        notes: f.notes.value.trim(), tab: cleanTab(f.tab.value), files, updated: Date.now()
+        notes: f.notes.value.trim(), tab: cleanTab(f.tab.value), files, updated: Date.now(),
+        lyrics: f.lyrics.value.replace(/\r/g, "").trim(), lyricsSource: f.lyrics.value.trim() ? (f.lyrics.dataset.source || s.lyricsSource || "zelf ingevuld") : ""
       };
       if (!s.id) data.created = Date.now(), data.sections = {};
       await store.saveSong(id, data);
       for (const x of removed) { delete fileCache[x.id]; await store.deleteFile(x.id).catch(e => console.warn(e)); }
       openSongs.add(id); ov.remove(); await reload(); toast("Opgeslagen");
+      // new song without lyrics: look them up in the background
+      if (!s.id && !data.lyrics && data.kind !== "oefening" && data.title) {
+        const saved = songs.find(x => x.id === id);
+        if (saved && await findLyricsFor(saved, true)) route();
+      }
     } catch (e) {
       saveBtn.disabled = false; saveBtn.textContent = "Opslaan";
       toast("Opslaan mislukt: " + (e.code || e.message), 4000);
@@ -1996,6 +2351,17 @@ function songForm(song) {
     field("Link Ultimate Guitar", f.ug),
     field("Video", f.video),
     field("Notitie", f.notes),
+    el("label", { class: "field" }, "Songtekst", f.lyrics,
+      el("div", { class: "row", style: "margin-top:6px" }, el("button", { class: "small", type: "button", onclick: async e => {
+        e.preventDefault();
+        if (!f.title.value.trim()) return toast("Vul eerst artiest en titel in");
+        const b = e.currentTarget; b.disabled = true; b.textContent = "Zoeken…";
+        const r = await lookupLyrics(f.artist.value.trim(), f.title.value.trim());
+        b.disabled = false; b.textContent = "🔎 Tekst opzoeken";
+        if (r) { f.lyrics.value = r.text; f.lyrics.dataset.source = r.source; toast("📝 Tekst gevonden (" + r.source + ")"); }
+        else toast("Geen tekst gevonden. Plak hem gerust zelf.", 3500);
+      } }, "🔎 Tekst opzoeken")),
+      el("p", { class: "hint" }, "Alleen voor jezelf: de tekst wordt bewaard in je eigen (privé) Firebase.")),
     el("div", { class: "row" },
       saveBtn,
       el("button", { onclick: close }, "Annuleren"),

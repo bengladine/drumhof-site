@@ -34,6 +34,14 @@ Ben's own guitar practice page. Not linked from the site, `noindex`.
     "flits" = `prompt` "naam" / "beide" (name + sound) / "geluid" (ear training: sound only, name revealed after);
     🎤 = the phone listens (getUserMedia, YIN pitch detection every 45 ms, same note 3 frames in a row, own sounds
     ignored for ~1.4 s): right = green and straight to the next, score + average time; without the mic: every t seconds a note (naturals or all 12, optionally with the string), answer shown + played at ¾ t.
+- **Chord sheets**: a tab text with inline chords (`A[G]mazing [C]grace`, ChordPro style) is shown as chords above
+  the lyrics, with − / + to transpose (`transpose` on the song, spelled like the new key), "Alleen akkoorden",
+  and the song's chords as tappable diagrams. A line that is only a chord (`[G]`) is not a heading.
+- **📚 Liedjes zonder copyright**: 16 public-domain songs (traditional, or old enough) with chords + lyrics in
+  `PD_SONGS`; one tap adds one as a normal song (`pd: true`).
+- **Lyrics**: `lyrics` + `lyricsSource` on a song. A new song without lyrics looks them up after saving (LRCLIB
+  `api/get` → `api/search`, then lyrics.ovh), also "🔎 Tekst opzoeken" in the form and "🔎 Tekst zoeken" on a song.
+  Only artist + title are sent; the text is stored in the private Firebase. Shown as a collapsible "📝 Songtekst" card.
 - Sound: Karplus-Strong plucked strings (noise burst through a one-period delay line, generated per note and cached,
   pitch corrected with playbackRate to < 1 cent), through a compressor. Tap any chord diagram to hear it strummed,
   tap a note on a fretboard to hear that note; ▶ uses the same sound.
