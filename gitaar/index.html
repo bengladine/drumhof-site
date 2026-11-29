@@ -190,17 +190,15 @@
   .mt.on { display: flex; }
   body.mt-on main { padding-bottom: 170px; }
   .mt-svg { width: 78px; flex: 0 0 78px; display: block; }
-  .mt-light { width: 56px; height: 56px; flex: 0 0 56px; border-radius: 50%; opacity: .18;
-              background: radial-gradient(circle at 35% 35%, #c8f1ec, var(--accent) 60%, #155a58);
-              box-shadow: 0 0 22px 8px rgba(43,122,120,.55); will-change: transform, opacity; }
-  .mt-light.one { background: radial-gradient(circle at 35% 35%, #ffe0d4, var(--pin) 60%, #a33b1c); box-shadow: 0 0 26px 10px rgba(228,87,46,.6); }
-  .mt-side { flex: 1; max-width: 170px; text-align: center; }
-  .mt-bpm { font-weight: 800; font-size: 1.3rem; }
-  .mt-dots { display: flex; justify-content: center; gap: 5px; margin: 4px 0 8px; flex-wrap: wrap; }
-  .mt-dots i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--accent); }
+  .mt-side { flex: 0 0 120px; text-align: center; }
+  .mt-bpm { font-weight: 800; font-size: 1.15rem; margin-bottom: 8px; }
+  .mt-dots { flex: 1; display: flex; justify-content: center; align-items: center; gap: 8px; flex-wrap: wrap; max-width: 220px; }
+  .mt-dots i { width: 22px; height: 22px; border-radius: 50%; border: 3px solid var(--accent); transition: background .05s; }
+  .mt-dots.many { gap: 4px; } .mt-dots.many i { width: 14px; height: 14px; border-width: 2px; }
+  .mt-dots i.grp { margin-left: 8px; }
   .mt-dots i.f { background: var(--accent); }
-  .mt-dots i:first-child { border-color: var(--pin); }
-  .mt-dots i:first-child.f { background: var(--pin); }
+  .mt-dots i.grp { border-color: #c9851d; } .mt-dots i.grp.f { background: #c9851d; }
+  .mt-dots i.one { border-color: var(--pin); } .mt-dots i.one.f { background: var(--pin); }
   .mt-stop { width: 100%; justify-content: center; }
   .roman { text-align: center; font-weight: 800; color: var(--accent); font-size: .95rem; margin-bottom: -6px; }
   .notebig { font-size: 2.6rem; font-weight: 800; line-height: 1.1; margin-top: 4px; }
@@ -578,7 +576,17 @@ function pinnedParts() {
 
 // ================= metronome =================
 let audio = null, metro = null;
-function startMetronome(bpm, onStop) {
+// time signature → beats per bar + where the groups of three start (6/8: 1 2 3 4 5 6 → accents on 1 and 4)
+const MAATSOORTEN = ["4/4", "3/4", "2/4", "6/8", "12/8", "9/8", "5/4", "7/8"];
+function meterOf(maat) {
+  const m = String(maat || "4/4").match(/^(\d+)\/(\d+)$/);
+  const n = m ? Math.max(1, Math.min(16, +m[1])) : 4, d = m ? +m[2] : 4;
+  const groups = d === 8 && n % 3 === 0 && n > 3 ? Array.from({ length: n / 3 - 1 }, (_, i) => (i + 1) * 3) : [];
+  return { bar: n, groups };
+}
+const maatOf = (song, key) => (key && secState(song, key).maat) || song.maat || "4/4";
+function startMetronome(bpm, onStop, maat) {
+  const { bar, groups } = meterOf(maat);
   stopMetronome();
   audio = audio || new (window.AudioContext || window.webkitAudioContext)();
   audio.resume();
@@ -586,7 +594,8 @@ function startMetronome(bpm, onStop) {
   const tick = () => {
     while (next < audio.currentTime + 0.2) {
       const o = audio.createOscillator(), g = audio.createGain();
-      o.frequency.value = beat % 4 === 0 ? 1500 : 1000;
+      const b = beat % bar;
+      o.frequency.value = b === 0 ? 1500 : groups.includes(b) ? 1250 : 1000;
       g.gain.setValueAtTime(0.5, next); g.gain.exponentialRampToValueAtTime(0.001, next + 0.05);
       o.connect(g).connect(audio.destination); o.start(next); o.stop(next + 0.06);
       next += 60 / bpm; beat++;
@@ -594,7 +603,7 @@ function startMetronome(bpm, onStop) {
   };
   const t0 = next;
   tick();
-  metro = { bpm, timer: setInterval(tick, 50), onStop, visual: { t0, bpm, bar: 4 } };
+  metro = { bpm, timer: setInterval(tick, 50), onStop, visual: { t0, bpm, bar, groups, maat: maat || "4/4" } };
   vizStart();
 }
 function stopMetronome() {
@@ -625,13 +634,12 @@ function vizEl() {
   svg.append(arm);
   svg.append(s("rect", { x: 40, y: 118, width: 40, height: 22, rx: 3, fill: "#5e3820" }));            // cover over the pivot
   svg.append(s("circle", { cx: 60, cy: 128, r: 3.5, fill: "#2b1a0e" }));
-  const light = el("div", { class: "mt-light" });
   const bpmTxt = el("div", { class: "mt-bpm" });
   const dots = el("div", { class: "mt-dots" });
-  const box = el("div", { class: "mt", role: "status" }, svg, light,
-    el("div", { class: "mt-side" }, bpmTxt, dots, el("button", { class: "small mt-stop", onclick: () => stopMetronome() }, "■ Stop")));
+  const box = el("div", { class: "mt", role: "status" }, svg, dots,
+    el("div", { class: "mt-side" }, bpmTxt, el("button", { class: "small mt-stop", onclick: () => stopMetronome() }, "■ Stop")));
   document.body.append(box);
-  viz = { box, arm, weight, light, bpmTxt, dots, raf: 0, bar: 0, bpm: 0 };
+  viz = { box, arm, weight, bpmTxt, dots, raf: 0, bar: 0, bpm: 0, maat: "" };
   return viz;
 }
 function vizStart() {
@@ -641,21 +649,21 @@ function vizStart() {
   const frame = () => {
     const m = metro && metro.visual;
     if (!m) { v.box.classList.remove("on"); document.body.classList.remove("mt-on"); return; }
-    if (v.bpm !== m.bpm) {          // move the weight: 40 bpm high on the arm, 208 bpm low
-      v.bpm = m.bpm; v.bpmTxt.textContent = m.bpm + " bpm";
+    if (v.bpm !== m.bpm || v.maat !== (m.maat || "")) {          // move the weight: 40 bpm high on the arm, 208 bpm low
+      v.bpm = m.bpm; v.maat = m.maat || ""; v.bpmTxt.textContent = m.bpm + " bpm" + (m.maat && m.maat !== "4/4" ? " · " + m.maat : "");
       const y = 26 + (Math.min(208, Math.max(40, m.bpm)) - 40) / 168 * 70;
       v.weight.setAttribute("transform", "translate(0 " + y.toFixed(1) + ")");
     }
-    if (v.bar !== m.bar) { v.bar = m.bar; v.dots.textContent = ""; for (let i = 0; i < m.bar; i++) v.dots.append(el("i")); }
+    if (v.bar !== m.bar) {
+      v.bar = m.bar; v.dots.textContent = "";
+      for (let i = 0; i < m.bar; i++) v.dots.append(el("i", { class: i === 0 ? "one" : (m.groups || []).includes(i) ? "grp" : null }));
+      v.dots.classList.toggle("many", m.bar > 4);
+    }
     const lat = (audio.outputLatency || audio.baseLatency || 0);
     const beats = (audio.currentTime - lat - m.t0) * m.bpm / 60;
     const angle = 26 * Math.cos(Math.PI * beats);                 // at the end of the swing on every beat
     v.arm.setAttribute("transform", "rotate(" + (beats < 0 ? 26 : angle).toFixed(2) + " 60 128)");
-    const n = Math.floor(beats), frac = beats - n, idx = ((n % m.bar) + m.bar) % m.bar;
-    const glow = beats < 0 ? 0 : Math.exp(-frac * 5);
-    v.light.style.opacity = (0.18 + 0.82 * glow).toFixed(3);
-    v.light.classList.toggle("one", idx === 0 && beats >= 0);
-    v.light.style.transform = "scale(" + (0.85 + 0.25 * glow).toFixed(3) + ")";
+    const n = Math.floor(beats), idx = ((n % m.bar) + m.bar) % m.bar;
     [...v.dots.children].forEach((d, i) => d.classList.toggle("f", beats >= 0 && i === idx));
     v.raf = requestAnimationFrame(frame);
   };
@@ -1777,7 +1785,7 @@ function practiceScreen(song, sec) {
   const st = secState(song, sec.key);
   const tempos = temposOf(song, sec.key);
   const ticks = st.ticks || [];
-  const chips = [song.tuning, song.capo ? "Capo " + song.capo : null].filter(Boolean);
+  const chips = [song.tuning, song.capo ? "Capo " + song.capo : null, maatOf(song, sec.key) !== "4/4" ? maatOf(song, sec.key) + "-maat" : null].filter(Boolean);
   const drill = isDrill(song) ? drillCards(song, sec) : null;
   // ← / → only between pinned parts of this same song (not to other songs or exercises)
   const pins = pinnedParts().filter(([s]) => s.id === song.id);
@@ -1834,7 +1842,7 @@ function practiceScreen(song, sec) {
     const btn = el("button", { onclick: () => {
       if (metro && metro.bpm === t) return stopMetronome();
       if (drill) return drill.play(t, btn);
-      startMetronome(t, () => btn.classList.remove("on"));
+      startMetronome(t, () => btn.classList.remove("on"), maatOf(song, sec.key));
       btn.classList.add("on");
     } }, (drill ? drill.playLabel : "🥁") + " " + t + (drill && drill.unit ? " " + drill.unit : ""));
     steps.append(el("div", { class: "step" }, btn, el("label", { class: "check" }, box, txt)));
@@ -1999,7 +2007,7 @@ function lyricsCard(song) {
 
 // ---- songs that are free to use (public domain: traditional, or old enough) ----
 const PD_SONGS = [
-  { title: "Amazing Grace", artist: "John Newton (1779)", bpm: 80, notes: "3/4-maat. Publiek domein.", tab:
+  { title: "Amazing Grace", maat: "3/4", artist: "John Newton (1779)", bpm: 80, notes: "3/4-maat. Publiek domein.", tab:
 `[Vers 1]
 A[G]mazing grace, how [C]sweet the [G]sound
 That saved a wretch like [D]me
@@ -2026,7 +2034,7 @@ Oh when the [G]sun refuse to shine
 Oh when the sun refuse to [D]shine
 Oh Lord, I [G]want to [G7]be in that [C]number
 When the [G]sun re[D]fuse to [G]shine` },
-  { title: "Scarborough Fair", artist: "Traditioneel", bpm: 90, notes: "3/4-maat. Traditionele tekst, publiek domein.", tab:
+  { title: "Scarborough Fair", maat: "3/4", artist: "Traditioneel", bpm: 90, notes: "3/4-maat. Traditionele tekst, publiek domein.", tab:
 `[Vers 1]
 [Am]Are you going to [G]Scarborough [Am]Fair?
 [C]Parsley, [Am]sage, rose[D]mary and [Am]thyme
@@ -2037,7 +2045,7 @@ Re[Am]member me to [C]one who lives [G]there
 [C]Parsley, [Am]sage, rose[D]mary and [Am]thyme
 With[Am]out no seams nor [C]needle[G]work
 [Am]Then she'll be a [G]true love of [Am]mine` },
-  { title: "Greensleeves", artist: "Traditioneel (16e eeuw)", bpm: 90, notes: "3/4-maat. Publiek domein.", tab:
+  { title: "Greensleeves", maat: "3/4", artist: "Traditioneel (16e eeuw)", bpm: 90, notes: "3/4-maat. Publiek domein.", tab:
 `[Vers]
 A[Am]las, my [G]love, you [F]do me [E]wrong
 To [Am]cast me [G]off dis[F]courteous[E]ly
@@ -2136,14 +2144,14 @@ Michael, row the boat a[G]shore, Halle[C]lujah
 [Vers]
 [C]Sister, help to trim the [F]sail, Halle[C]lujah
 Sister, help to trim the [G]sail, Halle[C]lujah` },
-  { title: "Clementine", artist: "Traditioneel", bpm: 100, notes: "3/4-maat. Publiek domein.", tab:
+  { title: "Clementine", maat: "3/4", artist: "Traditioneel", bpm: 100, notes: "3/4-maat. Publiek domein.", tab:
 `[Vers]
 In a [G]cavern, in a canyon, excavating for a [D]mine
 Dwelt a [G]miner, forty-niner, and his [D]daughter [G]Clementine
 [Refrein]
 Oh my [G]darling, oh my darling, oh my darling Clemen[D]tine
 You are [G]lost and gone forever, dreadful [D]sorry, [G]Clementine` },
-  { title: "Silent Night", artist: "Franz Gruber (1818)", bpm: 70, notes: "3/4-maat. Engelse tekst van J. F. Young (1859), publiek domein.", tab:
+  { title: "Silent Night", maat: "3/4", artist: "Franz Gruber (1818)", bpm: 70, notes: "3/4-maat. Engelse tekst van J. F. Young (1859), publiek domein.", tab:
 `[Vers 1]
 [C]Silent night, holy night
 [G]All is calm, [C]all is bright
@@ -2172,7 +2180,7 @@ What [D]fun it is to ride and sing a [G]sleighing song to[D]night, oh
 [F]Midden in de [C]week maar [G]'s zondags [C]niet` }
 ];
 // ---- well-known songs: only the chords (chord progressions aren't copyrighted); lyrics are looked up privately ----
-// [artist, title, capo, bpm, [[part, "chords / next line"], …]]  Chords as usually played on guitar.
+// [artist, title, capo, bpm, [[part, "chords / next line"], …], time signature if not 4/4]  Chords as usually played on guitar.
 const SONGBOOK = [
   ["Oasis", "Wonderwall", 2, 87, [["Couplet", "Em7 G Dsus4 A7sus4"], ["Pre-refrein", "Cadd9 Dsus4 Em7 / Cadd9 Dsus4 A7sus4"], ["Refrein", "Cadd9 Em7 G Em7"]]],
   ["Oasis", "Don't Look Back in Anger", 0, 82, [["Couplet", "C G Am E / F G C Am G"], ["Refrein", "C G Am E / F G C G"]]],
@@ -2185,11 +2193,11 @@ const SONGBOOK = [
   ["Eagle-Eye Cherry", "Save Tonight", 0, 120, [["Heel het liedje", "Am F C G"]]],
   ["Lynyrd Skynyrd", "Sweet Home Alabama", 0, 98, [["Heel het liedje", "D Cadd9 G"]]],
   ["Jason Mraz", "I'm Yours", 4, 150, [["Heel het liedje", "G D Em C"]]],
-  ["Ed Sheeran", "Perfect", 1, 63, [["Couplet", "G Em C D"]]],
-  ["Leonard Cohen", "Hallelujah", 0, 56, [["Couplet", "C Am C Am / F G C G / C F G Am F / G E7 Am"], ["Refrein", "F Am F C G C"]]],
+  ["Ed Sheeran", "Perfect", 1, 0, [["Couplet", "G Em C D"]], "12/8"],
+  ["Leonard Cohen", "Hallelujah", 0, 0, [["Couplet", "C Am C Am / F G C G / C F G Am F / G E7 Am"], ["Refrein", "F Am F C G C"]], "12/8"],
   ["The Beatles", "Let It Be", 0, 72, [["Couplet", "C G Am F / C G F C"], ["Refrein", "Am G F C / C G F C"]]],
   ["The Beatles", "Hey Jude", 0, 74, [["Couplet", "F C C7 F / Bb F C7 F"]]],
-  ["The Animals", "House of the Rising Sun", 0, 117, [["Heel het liedje", "Am C D F / Am C E E / Am C D F / Am E Am E"]]],
+  ["The Animals", "House of the Rising Sun", 0, 0, [["Heel het liedje", "Am C D F / Am C E E / Am C D F / Am E Am E"]], "6/8"],
   ["Eagles", "Hotel California", 7, 74, [["Couplet", "Bm F# A E / G D Em F#"]]],
   ["Pink Floyd", "Wish You Were Here", 0, 60, [["Intro", "Em G Em G Em A Em A G"], ["Couplet", "C D/F# Am G / D/F# C Am G"]]],
   ["R.E.M.", "Losing My Religion", 0, 125, [["Couplet", "Am Em Am Em / Dm G"], ["Brug", "F Dm G Am"]]],
@@ -2312,7 +2320,7 @@ function suggestBox(input, fetchItems, onPick) {
 // library: well-known songs (chords) + public-domain songs (chords + lyrics)
 async function addSongbook(e) {
   const id = slug(e[0] + "-" + e[1]).slice(0, 40) + "-" + rid().slice(0, 4);
-  const data = { kind: "liedje", artist: e[0], title: e[1], capo: e[2], bpm: e[3], tuning: "Standaard", tab: songbookTab(e),
+  const data = { kind: "liedje", artist: e[0], title: e[1], capo: e[2], bpm: e[3] || null, maat: e[5] || "4/4", tuning: "Standaard", tab: songbookTab(e),
     notes: "Akkoorden zoals ze meestal gespeeld worden. Klopt iets niet met het origineel? Pas het aan via ✏️.",
     ug: ugSearch(e[0], e[1]), video: "", files: [], created: Date.now(), updated: Date.now(), sections: {} };
   await store.saveSong(id, data);
@@ -2333,7 +2341,7 @@ function pdLibrary(tabName) {
             e.target.disabled = true;
             const id = slug(p.title).slice(0, 40) + "-" + rid().slice(0, 4);
             const data = { kind: "liedje", artist: p.artist, title: p.title, bpm: p.bpm, tuning: "Standaard", capo: 0,
-              notes: p.notes, tab: p.tab, pd: true, files: [], ug: "", video: "", created: Date.now(), updated: Date.now(), sections: {} };
+              notes: p.notes, tab: p.tab, pd: true, maat: p.maat || "4/4", files: [], ug: "", video: "", created: Date.now(), updated: Date.now(), sections: {} };
             try { await store.saveSong(id, data); openSongs.add(id); ov.remove(); await reload(); toast("‘" + p.title + "’ toegevoegd"); }
             catch (err) { e.target.disabled = false; toast("Opslaan mislukt: " + (err.code || err.message)); }
           } }, "+ Toevoegen")));
@@ -2367,7 +2375,7 @@ function pdLibrary(tabName) {
 // ================= list screen =================
 function songView(song) {
   const body = el("div", { class: "song-body" });
-  const chips = [song.tuning, song.capo ? "Capo " + song.capo : null, song.bpm ? song.bpm + " bpm" : null,
+  const chips = [song.tuning, song.capo ? "Capo " + song.capo : null, song.bpm ? song.bpm + " bpm" : null, song.maat && song.maat !== "4/4" ? song.maat + "-maat" : null,
                  (song.files || []).length ? "📄 " + song.files.length : null].filter(Boolean);
   put(body,
     song.artwork || song.album ? el("div", { class: "albumline" }, song.artwork ? el("img", { src: song.artwork, alt: "" }) : null,
@@ -2575,6 +2583,7 @@ function songForm(song) {
     tuning: el("input", { value: s.tuning || "", placeholder: "Standaard, Drop D…" }),
     capo: el("input", { value: s.capo || "", inputmode: "numeric", placeholder: "0" }),
     bpm: el("input", { value: s.bpm || "", inputmode: "numeric", placeholder: "bv. 120" }),
+    maat: (() => { const x = el("select"); MAATSOORTEN.forEach(m => x.append(el("option", { value: m, selected: m === (s.maat || "4/4") }, m))); return x; })(),
     ug: el("input", { value: s.ug || "", type: "url", placeholder: "https://tabs.ultimate-guitar.com/…" }),
     video: el("input", { value: s.video || "", type: "url", placeholder: "YouTube-link (les of origineel)" }),
     notes: el("input", { value: s.notes || "", placeholder: "bv. les van … / speel mee met het origineel" }),
@@ -2623,7 +2632,7 @@ function songForm(song) {
       el("div", null, el("b", null, f.title.value), el("div", { class: "hint", style: "margin:0" }, f.artist.value + " · " + [meta.album, meta.year].filter(Boolean).join(" · ")), lines));
     // chords: from the built-in list, otherwise a search link to Ultimate Guitar
     const sb = songbookMatch(f.artist.value, f.title.value);
-    if (sb && !f.tab.value.trim()) { f.tab.value = songbookTab(sb); if (sb[2]) f.capo.value = sb[2]; if (sb[3] && !f.bpm.value) f.bpm.value = sb[3]; showParts(); lines.append(line(true, "Akkoorden ingevuld (uit de lijst)")); }
+    if (sb && !f.tab.value.trim()) { f.tab.value = songbookTab(sb); if (sb[2]) f.capo.value = sb[2]; if (sb[3] && !f.bpm.value) f.bpm.value = sb[3]; if (sb[5]) f.maat.value = sb[5]; showParts(); lines.append(line(true, "Akkoorden ingevuld (uit de lijst)")); }
     else if (!f.tab.value.trim()) lines.append(line(false, "Akkoorden of tab: open ze via de knoppen hierboven, kopieer ze en tik op 📋 Plak"));
     // tab: look for the exact song on Songsterr (playable tab), meanwhile the lyrics
     const tl = line(null, "Tab zoeken op Songsterr…"); lines.append(tl);
@@ -2704,7 +2713,7 @@ function songForm(song) {
       saveBtn.textContent = "Opslaan…";
       const data = {
         kind, artist: f.artist.value.trim(), title: f.title.value.trim(), tuning: f.tuning.value.trim(),
-        capo: +f.capo.value || 0, bpm: +f.bpm.value || null, ug: f.ug.value.trim(), video: f.video.value.trim(),
+        capo: +f.capo.value || 0, bpm: +f.bpm.value || null, maat: f.maat.value, ug: f.ug.value.trim(), video: f.video.value.trim(),
         notes: f.notes.value.trim(), tab: cleanTab(f.tab.value), files, updated: Date.now(),
         lyrics: f.lyrics.value.replace(/\r/g, "").trim(), lyricsSource: f.lyrics.value.trim() ? (f.lyrics.dataset.source || s.lyricsSource || "zelf ingevuld") : "",
         album: meta.album, year: meta.year, artwork: meta.artwork, durationMs: meta.durationMs, songsterr: meta.songsterr
@@ -2741,6 +2750,7 @@ function songForm(song) {
       tabLinks(() => ({ artist: f.artist.value, title: f.title.value, songsterr: meta.songsterr }))),
     albumsBox, foundCard,
     el("div", { class: "grid3" }, field("Stemming", f.tuning), field("Capo", f.capo), field("Tempo (bpm)", f.bpm)),
+    field("Maatsoort", f.maat, "Telt de metronoom in. Bij 6/8 en 12/8 tikt hij de achtsten, met een accent op elke groep van drie."),
     el("label", { class: "field" }, "Blad van de leraar (PDF of foto)", flist,
       el("button", { class: "small", type: "button", onclick: e => { e.preventDefault(); picker.click(); } }, "+ PDF of foto"), picker,
       el("p", { class: "hint" }, "Op je gsm kan je ook meteen een foto nemen van het blad.")),
@@ -2784,16 +2794,20 @@ function partSettings(song, sec) {
   const start = el("input", { value: st.start || "", placeholder: "bv. 1:23" });
   const pages = el("input", { value: st.pages || "", placeholder: "alle pagina's" });
   const note = el("input", { value: st.note || "", placeholder: "bv. alleen downstrokes, palm mute" });
+  const maat = el("select");
+  maat.append(el("option", { value: "", selected: !st.maat }, "Zoals het liedje (" + (song.maat || "4/4") + ")"));
+  MAATSOORTEN.forEach(m => maat.append(el("option", { value: m, selected: st.maat === m }, m)));
   const ov = overlay(sec.title + " – instellen",
     field("Tempo-trap (bpm)", tempos, "Gescheiden door komma's, bv. 70, 90, 110"),
     song.video ? field("Video start op", start, "Minuten:seconden waar dit stuk in de video begint") : null,
     hasPdf ? field("PDF-pagina's voor dit stuk", pages, "bv. 2 of 2-3. Leeg = alle pagina's.") : null,
+    isDrill(song) ? null : field("Maatsoort van dit stuk", maat),
     field("Let op", note),
     el("div", { class: "row" },
       el("button", { class: "primary", onclick: () => {
         const t = tempos.value.split(/[^0-9]+/).map(Number).filter(x => x >= (song.kind === "noten" ? 1 : 20) && x <= 300);
         ov.remove();
-        setSec(song, sec.key, { tempos: t, start: start.value.trim(), pages: pages.value.trim(), note: note.value.trim(),
+        setSec(song, sec.key, { tempos: t, start: start.value.trim(), pages: pages.value.trim(), note: note.value.trim(), maat: maat.value,
           ticks: (st.ticks || []).filter(x => t.includes(x)) });
       } }, "Opslaan"),
       el("button", { onclick: () => ov.remove() }, "Annuleren")));
