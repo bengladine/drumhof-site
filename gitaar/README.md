@@ -39,6 +39,12 @@ Ben's own guitar practice page. Not linked from the site, `noindex`.
   and the song's chords as tappable diagrams. A line that is only a chord (`[G]`) is not a heading.
 - **📚 Liedjes zonder copyright**: 16 public-domain songs (traditional, or old enough) with chords + lyrics in
   `PD_SONGS`; one tap adds one as a normal song (`pd: true`).
+- **Adding a song = search**: the artist field suggests artists as you type (iTunes Search API, no account; fetch, JSONP
+  as fallback), the title field suggests that artist's songs, or 📀 Albums → album → track. Picking a track fills title,
+  album, year, cover (`album`, `year`, `artwork`, `durationMs`), the lyrics (LRCLIB with album + duration), an Ultimate
+  Guitar search link, and the chords when the song is in `SONGBOOK`. Everything can still be typed/pasted by hand.
+- **💡 Liedjes kiezen**: "Bekende nummers" = `SONGBOOK` (33 well-known songs, chords/capo/bpm only, no lyrics in the
+  code; lyrics are looked up after adding) and "Zonder copyright" = `PD_SONGS`.
 - **Lyrics**: `lyrics` + `lyricsSource` on a song. A new song without lyrics looks them up after saving (LRCLIB
   `api/get` → `api/search`, then lyrics.ovh), also "🔎 Tekst opzoeken" in the form and "🔎 Tekst zoeken" on a song.
   Only artist + title are sent; the text is stored in the private Firebase. Shown as a collapsible "📝 Songtekst" card.

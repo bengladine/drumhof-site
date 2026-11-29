@@ -153,6 +153,27 @@
   .miclvl { display: inline-block; width: 46px; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
   .miclvl i { display: block; height: 100%; width: 0; background: var(--ok); transition: width .05s; }
   pre.tab.sheet { line-height: 1.25; }
+  .field { position: relative; }
+  .suggest { position: absolute; left: 0; right: 0; top: 100%; z-index: 5; background: #fff; border-radius: 12px; box-shadow: 0 6px 20px rgba(0,0,0,.18); overflow: hidden; }
+  .suggest:empty { display: none; }
+  .sg-item { display: flex; width: 100%; gap: 10px; align-items: center; border: 0; border-radius: 0; border-bottom: 1px solid var(--line); padding: 8px 10px; text-align: left; font-weight: 400; }
+  .sg-item img, .sg-noimg { width: 36px; height: 36px; border-radius: 6px; flex: 0 0 36px; object-fit: cover; background: var(--bg); display: grid; place-items: center; }
+  .sg-item b { display: block; font-weight: 700; }
+  .sg-item small { display: block; color: var(--muted); }
+  .sg-hint { padding: 10px; color: var(--muted); font-size: .9rem; font-weight: 400; }
+  .albums { display: grid; gap: 6px; margin-bottom: 10px; }
+  .albums:empty { display: none; }
+  .album, .track { display: flex; gap: 10px; align-items: center; text-align: left; font-weight: 400; border: 0; background: #fff; padding: 6px 10px; }
+  .album img { width: 40px; height: 40px; border-radius: 6px; object-fit: cover; }
+  .album b { display: block; } .album small { color: var(--muted); }
+  .track .tn { color: var(--muted); width: 22px; text-align: right; }
+  .found { display: flex; gap: 12px; align-items: flex-start; background: #fff; border-radius: 12px; padding: 10px; margin-bottom: 10px; }
+  .found:empty { display: none; }
+  .found img { width: 64px; height: 64px; border-radius: 8px; object-fit: cover; }
+  .found-line { font-size: .9rem; color: var(--muted); margin-top: 2px; }
+  .found-line.ok { color: #1f6e40; }
+  .albumline { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: .9rem; margin-bottom: 8px; }
+  .albumline img { width: 44px; height: 44px; border-radius: 6px; object-fit: cover; }
   .pdrow { display: flex; align-items: center; gap: 10px; background: #fff; border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
   .pdrow .grow { flex: 1; min-width: 0; }
   details.lyrics > summary { list-style: none; }
@@ -771,7 +792,8 @@ const CHORD_GROUPS = [
   ["Open mineur", { Am: "x02210", Dm: "xx0231", Em: "022000" }],
   ["7-akkoorden", { A7: "x02020", B7: "x21202", C7: "x32310", D7: "xx0212", E7: "020100", G7: "320001" }],
   ["maj7 / m7", { Cmaj7: "x32000", Dmaj7: "xx0222", Fmaj7: "xx3210", Amaj7: "x02120", Am7: "x02010", Dm7: "xx0211", Em7: "022030" }],
-  ["sus / add", { Asus2: "x02200", Asus4: "x02230", Dsus2: "xx0230", Dsus4: "xx0233", Esus4: "022200", Cadd9: "x32033" }],
+  ["sus / add", { Asus2: "x02200", Asus4: "x02230", Dsus2: "xx0230", Dsus4: "xx0233", Esus4: "022200", Cadd9: "x32033", Csus2: "x30033", Gsus4: "3x0013", A7sus4: "x02030", E7sus4: "020200" }],
+  ["Slash & meer", { "D/F#": "200232", "G/B": "x20003", "C/G": "332010", Bm7: "x20202", "F#m7": "242222" }],
   ["Barré", { F: "133211", Bb: "x13331", B: "x24442", Bm: "x24432", Cm: "x35543", "F#m": "244222", Gm: "355333", "C#m": "x46654" }],
   ["Powerchords", { E5: "022xxx", F5: "133xxx", G5: "355xxx", A5: "x022xx", C5: "x355xx", D5: "xx023x" }]
 ];
@@ -1760,7 +1782,7 @@ function transposeChord(name, semis) {
   return name.replace(/^([A-G][#b]?)([^/]*)(?:\/([A-G][#b]?))?$/, (x, r, q, bass) =>
     N[mod12(pcOf(r) + semis)] + q + (bass ? "/" + N[mod12(pcOf(bass) + semis)] : ""));
 }
-const firstChordOf = text => { const m = String(text || "").match(/\[([A-G][#b]?[^\]\s]*)\]/); return m ? m[1] : null; };
+const firstChordOf = text => { const re = /\[([^\]]+)\]/g; let m; while ((m = re.exec(String(text || "")))) if (isChordName(m[1])) return m[1].trim(); return null; };
 const setSheetKey = (song, semis) => { sheetFlat = keyIsFlat(firstChordOf(song.tab), semis); };
 function renderSheet(text, semis, chordsOnly) {
   return String(text || "").split("\n").map(line => {
@@ -1794,6 +1816,10 @@ function shapeForName(name) {
   const m = name.match(/^([A-G][#b]?)([^/]*)/);
   if (!m) return null;
   const q = { "": "maj", m: "min", "7": "7", m7: "m7", maj7: "maj7", dim: "dim", "°": "dim", aug: "aug", "+": "aug", sus2: "sus2", sus4: "sus4", m7b5: "m7b5", "5": "maj" }[m[2]] || (m[2].startsWith("m") ? "min" : "maj");
+  if (m[2] === "5") {                       // power chord: root on the low E (up to fret 7), else on the A string
+    const e = mod12(pcOf(m[1]) - 4), a = mod12(pcOf(m[1]) - 9);
+    return { name, frets: e <= 7 ? [e, e + 2, e + 2, "x", "x", "x"] : ["x", a, a + 2, a + 2, "x", "x"] };
+  }
   const sh = shapeFor(m[1], q, "open", 6);
   return sh ? { name, frets: sh.frets } : null;
 }
@@ -1835,13 +1861,16 @@ async function fetchJSON(url, ms) {
   try { const r = await fetch(url, { signal: ctl.signal }); if (!r.ok) return null; return await r.json(); }
   catch (e) { return null; } finally { clearTimeout(t); }
 }
-async function lookupLyrics(artist, title) {
+async function lookupLyrics(artist, title, album, duration) {
   if (!title) return null;
+  title = cleanTrack(title);
   const q = "artist_name=" + encodeURIComponent(artist || "") + "&track_name=" + encodeURIComponent(title);
-  let r = await fetchJSON("https://lrclib.net/api/get?" + q);
+  let r = await fetchJSON("https://lrclib.net/api/get?" + q + (album ? "&album_name=" + encodeURIComponent(album) : "") + (duration ? "&duration=" + Math.round(duration) : ""));
   if (r && r.plainLyrics) return { text: r.plainLyrics, source: "LRCLIB" };
   const list = await fetchJSON("https://lrclib.net/api/search?" + q);
-  const hit = Array.isArray(list) && list.find(x => x.plainLyrics);
+  const withText = Array.isArray(list) ? list.filter(x => x.plainLyrics) : [];
+  if (duration) withText.sort((a, b) => Math.abs((a.duration || 0) - duration) - Math.abs((b.duration || 0) - duration));
+  const hit = withText[0];
   if (hit) return { text: hit.plainLyrics, source: "LRCLIB" };
   if (artist) {
     r = await fetchJSON("https://api.lyrics.ovh/v1/" + encodeURIComponent(artist) + "/" + encodeURIComponent(title));
@@ -1851,7 +1880,7 @@ async function lookupLyrics(artist, title) {
 }
 async function findLyricsFor(song, quiet) {
   const t = quiet ? null : toast("Tekst zoeken…", 8000);
-  const r = await lookupLyrics(song.artist, song.title);
+  const r = await lookupLyrics(song.artist, song.title, song.album, song.durationMs ? song.durationMs / 1000 : 0);
   t && t.remove();
   if (!r) { if (!quiet) toast("Geen tekst gevonden voor ‘" + song.title + "’. Je kan hem zelf plakken via ✏️ Bewerken.", 4000); return false; }
   try { await store.saveSong(song.id, { lyrics: r.text, lyricsSource: r.source }); } catch (e) { toast("Opslaan mislukt"); return false; }
@@ -2043,7 +2072,139 @@ What [D]fun it is to ride and sing a [G]sleighing song to[D]night, oh
 [C]Altijd is [F]Kortjakje [C]ziek
 [F]Midden in de [C]week maar [G]'s zondags [C]niet` }
 ];
-function pdLibrary() {
+// ---- well-known songs: only the chords (chord progressions aren't copyrighted); lyrics are looked up privately ----
+// [artist, title, capo, bpm, [[part, "chords / next line"], …]]  Chords as usually played on guitar.
+const SONGBOOK = [
+  ["Oasis", "Wonderwall", 2, 87, [["Couplet", "Em7 G Dsus4 A7sus4"], ["Pre-refrein", "Cadd9 Dsus4 Em7 / Cadd9 Dsus4 A7sus4"], ["Refrein", "Cadd9 Em7 G Em7"]]],
+  ["Oasis", "Don't Look Back in Anger", 0, 82, [["Couplet", "C G Am E / F G C Am G"], ["Refrein", "C G Am E / F G C G"]]],
+  ["Bob Dylan", "Knockin' on Heaven's Door", 0, 69, [["Heel het liedje", "G D Am / G D C"]]],
+  ["Bob Dylan", "Blowin' in the Wind", 0, 87, [["Couplet", "G C D G / G C D G / G C D G C D"], ["Refrein", "C D G Em / C D G"]]],
+  ["The Cranberries", "Zombie", 0, 84, [["Heel het liedje", "Em C G D"]]],
+  ["Ben E. King", "Stand by Me", 0, 118, [["Heel het liedje", "A F#m D E A"]]],
+  ["Nirvana", "Smells Like Teen Spirit", 0, 117, [["Heel het liedje", "F5 Bb5 Ab5 Db5"]]],
+  ["Green Day", "Good Riddance (Time of Your Life)", 0, 95, [["Couplet", "G Cadd9 D"], ["Refrein", "Em D C G / Em D G"]]],
+  ["Eagle-Eye Cherry", "Save Tonight", 0, 120, [["Heel het liedje", "Am F C G"]]],
+  ["Lynyrd Skynyrd", "Sweet Home Alabama", 0, 98, [["Heel het liedje", "D Cadd9 G"]]],
+  ["Jason Mraz", "I'm Yours", 4, 150, [["Heel het liedje", "G D Em C"]]],
+  ["Ed Sheeran", "Perfect", 1, 63, [["Couplet", "G Em C D"]]],
+  ["Leonard Cohen", "Hallelujah", 0, 56, [["Couplet", "C Am C Am / F G C G / C F G Am F / G E7 Am"], ["Refrein", "F Am F C G C"]]],
+  ["The Beatles", "Let It Be", 0, 72, [["Couplet", "C G Am F / C G F C"], ["Refrein", "Am G F C / C G F C"]]],
+  ["The Beatles", "Hey Jude", 0, 74, [["Couplet", "F C C7 F / Bb F C7 F"]]],
+  ["The Animals", "House of the Rising Sun", 0, 117, [["Heel het liedje", "Am C D F / Am C E E / Am C D F / Am E Am E"]]],
+  ["Eagles", "Hotel California", 7, 74, [["Couplet", "Bm F# A E / G D Em F#"]]],
+  ["Pink Floyd", "Wish You Were Here", 0, 60, [["Intro", "Em G Em G Em A Em A G"], ["Couplet", "C D/F# Am G / D/F# C Am G"]]],
+  ["R.E.M.", "Losing My Religion", 0, 125, [["Couplet", "Am Em Am Em / Dm G"], ["Brug", "F Dm G Am"]]],
+  ["Radiohead", "Creep", 0, 92, [["Heel het liedje", "G B C Cm"]]],
+  ["Coldplay", "Viva la Vida", 1, 138, [["Heel het liedje", "C D G Em"]]],
+  ["Bill Withers", "Lean on Me", 0, 76, [["Heel het liedje", "C F C Em G / C F C G C"]]],
+  ["John Denver", "Take Me Home, Country Roads", 0, 82, [["Couplet", "G Em D C G"], ["Refrein", "G D Em C / G D C G"]]],
+  ["Neil Young", "Heart of Gold", 0, 85, [["Couplet", "Em C D G"]]],
+  ["Neil Young", "Rockin' in the Free World", 0, 128, [["Heel het liedje", "Em D C"]]],
+  ["Tracy Chapman", "Fast Car", 2, 104, [["Heel het liedje", "Cmaj7 G Em D"]]],
+  ["Avicii", "Wake Me Up", 0, 124, [["Heel het liedje", "Bm G D A"]]],
+  ["Adele", "Someone Like You", 0, 67, [["Couplet", "A E F#m D"]]],
+  ["U2", "With or Without You", 0, 110, [["Heel het liedje", "D A Bm G"]]],
+  ["Journey", "Don't Stop Believin'", 0, 119, [["Couplet", "E B C#m A / E B G#m A"]]],
+  ["AC/DC", "Highway to Hell", 0, 116, [["Riff", "A D/F# G D/F# G"]]],
+  ["Bryan Adams", "Summer of '69", 0, 139, [["Couplet", "D A"], ["Refrein", "Bm A D G"]]],
+  ["Deep Purple", "Smoke on the Water", 0, 112, [["Riff", "G5 Bb5 C5 / G5 Bb5 Db5 C5 / G5 Bb5 C5 Bb5 G5"]]]
+];
+const songbookTab = e => e[4].map(([part, chords]) => "[" + part + "]\n" + chords.split(/\s+\/\s+/).map(l => l.trim().split(/\s+/).map(c => "[" + c + "]").join(" ")).join("\n")).join("\n\n");
+const normKey = (a, t) => (a + "|" + cleanTrack(t)).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9|]+/g, "");
+const songbookMatch = (artist, title) => SONGBOOK.find(e => normKey(e[0], e[1]) === normKey(artist || "", title || ""));
+const ugSearch = (artist, title) => "https://www.ultimate-guitar.com/search.php?search_type=title&value=" + encodeURIComponent(((artist || "") + " " + (title || "")).trim());
+const ytSearch = (artist, title) => "https://www.youtube.com/results?search_query=" + encodeURIComponent(((artist || "") + " " + (title || "") + " guitar").trim());
+// "Everlong (Remastered 2011)" → "Everlong"
+const cleanTrack = t => String(t || "").replace(/\s*[\(\[]\s*(\d{4}\s*)?(remaster(ed)?|mono|stereo|single version|album version)[^\)\]]*[\)\]]/ig, "")
+  .replace(/\s+-\s+(\d{4}\s+)?remaster(ed)?.*$/i, "").trim();
+
+// ---- music catalogue search (iTunes Search API: free, no account). Only what you type is sent. ----
+let jsonpN = 0;
+function jsonp(url, ms) {
+  return new Promise((res, rej) => {
+    const cb = "__itunes" + (++jsonpN), sc = document.createElement("script");
+    const done = () => { clearTimeout(t); delete window[cb]; sc.remove(); };
+    const t = setTimeout(() => { done(); rej(new Error("timeout")); }, ms || 8000);
+    window[cb] = d => { done(); res(d); };
+    sc.onerror = () => { done(); rej(new Error("laden mislukt")); };
+    sc.src = url + (url.includes("?") ? "&" : "?") + "callback=" + cb;
+    document.head.append(sc);
+  });
+}
+async function itunes(path) {
+  const url = "https://itunes.apple.com/" + path;
+  const r = await fetchJSON(url, 6000);
+  if (r && Array.isArray(r.results)) return r.results;
+  try { const d = await jsonp(url); return (d && d.results) || []; } catch (e) { return []; }
+}
+const year = d => d ? String(d).slice(0, 4) : "";
+const art = (u, size) => u ? u.replace(/\/\d+x\d+bb\./, "/" + (size || 100) + "x" + (size || 100) + "bb.") : "";
+async function searchArtists(q) {
+  const r = await itunes("search?media=music&entity=musicArtist&limit=8&term=" + encodeURIComponent(q));
+  return r.filter(a => a.artistName).map(a => ({ label: a.artistName, sub: a.primaryGenreName || "", value: a }));
+}
+async function searchSongs(q, artist) {
+  const term = ((artist ? artist.artistName : "") + " " + q).trim();
+  let r = await itunes("search?media=music&entity=song&limit=" + (artist ? 50 : 15) + "&term=" + encodeURIComponent(term));
+  if (artist) r = r.filter(x => x.artistId === artist.artistId || (x.artistName || "").toLowerCase() === artist.artistName.toLowerCase());
+  const seen = new Set();
+  return r.filter(x => x.trackName).filter(x => { const k = (x.artistName + "|" + cleanTrack(x.trackName)).toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; })
+    .slice(0, 12).map(x => ({ label: cleanTrack(x.trackName), sub: (artist ? "" : x.artistName + " · ") + (x.collectionName || "") + (x.releaseDate ? " · " + year(x.releaseDate) : ""), img: x.artworkUrl60, value: x }));
+}
+async function artistAlbums(artist) {
+  const r = await itunes("lookup?entity=album&limit=200&id=" + artist.artistId);
+  const seen = new Set();
+  return r.filter(x => x.wrapperType === "collection" && x.collectionName)
+    .filter(x => { const k = x.collectionName.toLowerCase().replace(/\s*\(.*\)$/, ""); if (seen.has(k)) return false; seen.add(k); return true; })
+    .sort((a, b) => String(a.releaseDate).localeCompare(String(b.releaseDate)));
+}
+async function albumTracks(album) {
+  const r = await itunes("lookup?entity=song&id=" + album.collectionId);
+  return r.filter(x => x.wrapperType === "track").sort((a, b) => (a.discNumber - b.discNumber) || (a.trackNumber - b.trackNumber));
+}
+// dropdown with suggestions under an input
+function suggestBox(input, fetchItems, onPick) {
+  const box = el("div", { class: "suggest" });
+  // attach next to the input once it is on the page (the form is built before it is shown)
+  const attach = () => { if (!box.isConnected && input.parentNode) input.after(box); };
+  let timer = null, seq = 0, off = false;
+  const render = items => {
+    attach();
+    box.textContent = "";
+    if (!items.length) { box.append(el("div", { class: "sg-hint" }, "Niets gevonden. Typ gewoon verder, je kan ook alles zelf invullen.")); return; }
+    items.forEach(it => box.append(el("button", { type: "button", class: "sg-item", onmousedown: e => e.preventDefault(),
+      onclick: e => { e.preventDefault(); box.textContent = ""; off = true; onPick(it); setTimeout(() => { off = false; }, 400); } },
+      it.img ? el("img", { src: it.img, alt: "" }) : el("span", { class: "sg-noimg" }, "♪"),
+      el("span", null, el("b", null, it.label), it.sub ? el("small", null, it.sub) : null))));
+  };
+  input.addEventListener("input", () => {
+    clearTimeout(timer);
+    const q = input.value.trim();
+    if (off || q.length < 2) { box.textContent = ""; return; }
+    timer = setTimeout(async () => {
+      const my = ++seq;
+      attach();
+      box.textContent = ""; box.append(el("div", { class: "sg-hint" }, "Zoeken…"));
+      const items = await fetchItems(q).catch(() => []);
+      if (my === seq && document.activeElement === input) render(items); else if (my === seq) box.textContent = "";
+    }, 300);
+  });
+  input.addEventListener("blur", () => setTimeout(() => { box.textContent = ""; }, 250));
+  return { render, clear: () => { box.textContent = ""; } };
+}
+
+// library: well-known songs (chords) + public-domain songs (chords + lyrics)
+async function addSongbook(e) {
+  const id = slug(e[0] + "-" + e[1]).slice(0, 40) + "-" + rid().slice(0, 4);
+  const data = { kind: "liedje", artist: e[0], title: e[1], capo: e[2], bpm: e[3], tuning: "Standaard", tab: songbookTab(e),
+    notes: "Akkoorden zoals ze meestal gespeeld worden. Klopt iets niet met het origineel? Pas het aan via ✏️.",
+    ug: ugSearch(e[0], e[1]), video: "", files: [], created: Date.now(), updated: Date.now(), sections: {} };
+  await store.saveSong(id, data);
+  openSongs.add(id); await reload();
+  const saved = songs.find(x => x.id === id);
+  if (saved && await findLyricsFor(saved, true)) route();
+}
+function pdLibrary(tabName) {
   const have = new Set(songs.map(s => s.title));
   const list = el("div");
   PD_SONGS.forEach(p => {
@@ -2061,10 +2222,30 @@ function pdLibrary() {
             catch (err) { e.target.disabled = false; toast("Opslaan mislukt: " + (err.code || err.message)); }
           } }, "+ Toevoegen")));
   });
-  const ov = overlay("Liedjes zonder copyright",
-    el("p", { class: "hint", style: "margin-top:0" }, "Traditionele en oude liedjes (publiek domein): met akkoorden én tekst, vrij te gebruiken. " +
-      "Handig om akkoordwissels in een echt liedje te oefenen. Met − / + zet je ze in een andere toonsoort."),
-    list, el("div", { class: "row" }, el("button", { onclick: () => ov.remove() }, "Sluiten")));
+  const haveKey = new Set(songs.map(x => normKey(x.artist || "", x.title || "")));
+  const known = el("div");
+  SONGBOOK.forEach(e => {
+    const chords = [...new Set(e[4].flatMap(p => p[1].split(/\s+/).filter(c => c && c !== "/")))];
+    known.append(el("div", { class: "pdrow" },
+      el("div", { class: "grow" }, el("div", { style: "font-weight:700" }, e[1]),
+        el("div", { class: "hint", style: "margin:0" }, e[0] + " · " + chords.join(" ") + (e[2] ? " · capo " + e[2] : ""))),
+      haveKey.has(normKey(e[0], e[1])) ? el("span", { class: "chip ok" }, "✓ toegevoegd")
+        : el("button", { class: "small primary", onclick: async ev => {
+            ev.target.disabled = true; ev.target.textContent = "…";
+            try { await addSongbook(e); ov.remove(); toast("‘" + e[1] + "’ toegevoegd. Tekst wordt opgezocht…", 2500); }
+            catch (err) { ev.target.disabled = false; ev.target.textContent = "+ Toevoegen"; toast("Opslaan mislukt: " + (err.code || err.message)); }
+          } }, "+ Toevoegen")));
+  });
+  const tabK = el("button", { type: "button" }, "💡 Bekende nummers"), tabP = el("button", { type: "button" }, "📜 Zonder copyright");
+  const hintK = el("p", { class: "hint", style: "margin-top:0" }, "Met de akkoorden erin. De songtekst zoekt de pagina zelf op en bewaart hem privé in je eigen Firebase. " +
+    "Staat jouw nummer er niet bij? Gebruik + Toevoegen: typ de artiest en het nummer, de rest wordt opgezocht.");
+  const hintP = el("p", { class: "hint", style: "margin-top:0" }, "Traditionele en oude liedjes (publiek domein): met akkoorden én tekst. Met − / + zet je ze in een andere toonsoort.");
+  const show = k => { tabK.classList.toggle("on", k === "k"); tabP.classList.toggle("on", k === "p");
+    [known, hintK].forEach(x => x.style.display = k === "k" ? "" : "none"); [list, hintP].forEach(x => x.style.display = k === "p" ? "" : "none"); };
+  tabK.onclick = () => show("k"); tabP.onclick = () => show("p");
+  const ov = overlay("Liedjes kiezen", el("div", { class: "seg" }, tabK, tabP), hintK, hintP, known, list,
+    el("div", { class: "row" }, el("button", { onclick: () => ov.remove() }, "Sluiten")));
+  show(tabName === "pd" ? "p" : "k");
 }
 
 // ================= list screen =================
@@ -2073,10 +2254,14 @@ function songView(song) {
   const chips = [song.tuning, song.capo ? "Capo " + song.capo : null, song.bpm ? song.bpm + " bpm" : null,
                  (song.files || []).length ? "📄 " + song.files.length : null].filter(Boolean);
   put(body,
+    song.artwork || song.album ? el("div", { class: "albumline" }, song.artwork ? el("img", { src: song.artwork, alt: "" }) : null,
+      el("span", null, [song.album, song.year].filter(Boolean).join(" · "))) : null,
     chips.length ? el("div", { class: "chips", style: "margin:0" }, chips.map(c => el("span", { class: "chip" }, c))) : null,
     song.notes ? el("p", { class: "note" }, song.notes) : null,
     el("div", { class: "row", style: "margin-bottom:8px" },
-      song.ug ? el("a", { class: "btn small", href: song.ug, target: "_blank", rel: "noopener" }, "📖 Ultimate Guitar ↗") : null,
+      song.ug ? el("a", { class: "btn small", href: song.ug, target: "_blank", rel: "noopener" }, /search\.php/.test(song.ug) ? "🔎 Tab zoeken op UG ↗" : "📖 Ultimate Guitar ↗")
+        : !song.pd && song.title && song.kind !== "oefening" ? el("a", { class: "btn small", href: ugSearch(song.artist, song.title), target: "_blank", rel: "noopener" }, "🔎 Tab zoeken op UG ↗") : null,
+      !song.video && !song.pd && song.title && song.kind !== "oefening" ? el("a", { class: "btn small", href: ytSearch(song.artist, song.title), target: "_blank", rel: "noopener" }, "🔎 YouTube ↗") : null,
       videoBlock(song, 0, "Video"),
       !song.lyrics && !song.pd && song.title ? el("button", { class: "small", onclick: async () => { if (await findLyricsFor(song)) route(); } }, "🔎 Tekst zoeken") : null,
       el("button", { class: "small", onclick: () => songForm(song) }, "✏️ Bewerken")),
@@ -2182,8 +2367,8 @@ function listScreen() {
   }
   app.append(el("div", { class: "row", style: "margin:24px 0 8px;justify-content:space-between" },
     el("span", { class: "label", style: "margin:0" }, "Liedjes"),
-    el("button", { class: "small", onclick: pdLibrary }, "📚 Liedjes zonder copyright")));
-  if (!songsL.length) app.append(el("p", { class: "empty" }, "Nog geen liedjes. Voeg er een toe met + Toevoegen, of kies een vrij liedje hierboven."));
+    el("button", { class: "small", onclick: () => pdLibrary() }, "💡 Liedjes kiezen")));
+  if (!songsL.length) app.append(el("p", { class: "empty" }, "Nog geen liedjes. Voeg er een toe met + Toevoegen, of kies er een met 💡 Liedjes kiezen."));
   songsL.forEach(s => app.append(itemRow(s)));
   if (exL.length) { app.append(el("p", { class: "label" }, "Oefeningen")); exL.forEach(s => app.append(itemRow(s))); }
 }
@@ -2282,6 +2467,57 @@ function songForm(song) {
   };
   f.tab.value = s.tab || "";
   f.lyrics.value = s.lyrics || "";
+  // catalogue info picked from the search (album, year, cover, duration)
+  let meta = { album: s.album || "", year: s.year || "", artwork: s.artwork || "", durationMs: s.durationMs || 0 };
+  let chosenArtist = null;
+  const foundCard = el("div", { class: "found" });
+  const albumsBox = el("div", { class: "albums" });
+  const artistSug = suggestBox(f.artist, q => kind === "oefening" ? Promise.resolve([]) : searchArtists(q), it => {
+    chosenArtist = it.value; f.artist.value = it.value.artistName; albumsBtn.style.display = ""; f.title.focus();
+  });
+  const titleSug = suggestBox(f.title, q => kind === "oefening" ? Promise.resolve([]) : searchSongs(q, chosenArtist), it => pickTrack(it.value));
+  const albumsBtn = el("button", { class: "small", type: "button", style: "display:none", onclick: async e => {
+    e.preventDefault();
+    if (albumsBox.firstChild) { albumsBox.textContent = ""; return; }
+    albumsBox.append(el("p", { class: "hint" }, "Albums laden…"));
+    const al = await artistAlbums(chosenArtist);
+    albumsBox.textContent = "";
+    if (!al.length) return albumsBox.append(el("p", { class: "hint" }, "Geen albums gevonden."));
+    al.forEach(a => albumsBox.append(el("button", { type: "button", class: "album", onclick: async ev => {
+      ev.preventDefault();
+      albumsBox.textContent = ""; albumsBox.append(el("p", { class: "hint" }, a.collectionName + " laden…"));
+      const tr = await albumTracks(a);
+      albumsBox.textContent = "";
+      albumsBox.append(el("button", { type: "button", class: "small ghost", onclick: ev2 => { ev2.preventDefault(); albumsBox.textContent = ""; albumsBtn.click(); } }, "← Albums"),
+        el("p", { style: "margin:6px 0;font-weight:700" }, a.collectionName + (a.releaseDate ? " (" + year(a.releaseDate) + ")" : "")));
+      tr.forEach(t => albumsBox.append(el("button", { type: "button", class: "track", onclick: ev3 => { ev3.preventDefault(); albumsBox.textContent = ""; pickTrack(t); } },
+        el("span", { class: "tn" }, String(t.trackNumber || "")), cleanTrack(t.trackName))));
+    } }, el("img", { src: a.artworkUrl60 || "", alt: "" }), el("span", null, el("b", null, a.collectionName), el("small", null, year(a.releaseDate))))));
+  } }, "📀 Albums");
+  async function pickTrack(t) {
+    titleSug.clear(); artistSug.clear();
+    f.title.value = cleanTrack(t.trackName); f.artist.value = t.artistName;
+    if (!chosenArtist) chosenArtist = { artistId: t.artistId, artistName: t.artistName };
+    albumsBtn.style.display = "";
+    meta = { album: t.collectionName || "", year: year(t.releaseDate), artwork: art(t.artworkUrl100 || t.artworkUrl60, 200), durationMs: t.trackTimeMillis || 0 };
+    const line = (ok, txt) => el("div", { class: "found-line" + (ok ? " ok" : "") }, (ok === null ? "… " : ok ? "✓ " : "– ") + txt);
+    const lines = el("div");
+    foundCard.textContent = "";
+    put(foundCard, meta.artwork ? el("img", { src: meta.artwork, alt: "" }) : null,
+      el("div", null, el("b", null, f.title.value), el("div", { class: "hint", style: "margin:0" }, f.artist.value + " · " + [meta.album, meta.year].filter(Boolean).join(" · ")), lines));
+    // chords: from the built-in list, otherwise a search link to Ultimate Guitar
+    const sb = songbookMatch(f.artist.value, f.title.value);
+    if (sb && !f.tab.value.trim()) { f.tab.value = songbookTab(sb); if (sb[2]) f.capo.value = sb[2]; if (sb[3] && !f.bpm.value) f.bpm.value = sb[3]; showParts(); lines.append(line(true, "Akkoorden ingevuld (uit de lijst)")); }
+    else if (!f.tab.value.trim()) lines.append(line(false, "Geen akkoorden in de lijst: plak de tab van Ultimate Guitar hieronder (knop 🔎 Tab zoeken)"));
+    if (!f.ug.value.trim()) f.ug.value = ugSearch(f.artist.value, f.title.value);
+    // lyrics (private)
+    if (!f.lyrics.value.trim()) {
+      const l = line(null, "Songtekst zoeken…"); lines.append(l);
+      const r = await lookupLyrics(f.artist.value, f.title.value, meta.album, meta.durationMs / 1000);
+      if (r) { f.lyrics.value = r.text; f.lyrics.dataset.source = r.source; l.replaceWith(line(true, "Songtekst gevonden (" + r.source + ")")); }
+      else l.replaceWith(line(false, "Geen songtekst gevonden (je kan hem zelf plakken)"));
+    }
+  }
 
   // files: keep existing, add new, remove
   let files = (s.files || []).slice();
@@ -2323,8 +2559,8 @@ function songForm(song) {
     kind = k;
     segL.classList.toggle("on", k === "liedje"); segO.classList.toggle("on", k === "oefening");
     lblArtist.textContent = k === "oefening" ? "Leraar / bron" : "Artiest";
-    f.artist.placeholder = k === "oefening" ? "bv. Justin Guitar, les van Tom" : "Foo Fighters";
-    f.title.placeholder = k === "oefening" ? "bv. Pentatonische ladder in A" : "Titel";
+    f.artist.placeholder = k === "oefening" ? "bv. Justin Guitar, les van Tom" : "Begin te typen, bv. foo…";
+    f.title.placeholder = k === "oefening" ? "bv. Pentatonische ladder in A" : "Begin te typen of kies 📀 Albums";
     showParts();
   };
   segL.onclick = () => setKind("liedje"); segO.onclick = () => setKind("oefening");
@@ -2348,7 +2584,8 @@ function songForm(song) {
         kind, artist: f.artist.value.trim(), title: f.title.value.trim(), tuning: f.tuning.value.trim(),
         capo: +f.capo.value || 0, bpm: +f.bpm.value || null, ug: f.ug.value.trim(), video: f.video.value.trim(),
         notes: f.notes.value.trim(), tab: cleanTab(f.tab.value), files, updated: Date.now(),
-        lyrics: f.lyrics.value.replace(/\r/g, "").trim(), lyricsSource: f.lyrics.value.trim() ? (f.lyrics.dataset.source || s.lyricsSource || "zelf ingevuld") : ""
+        lyrics: f.lyrics.value.replace(/\r/g, "").trim(), lyricsSource: f.lyrics.value.trim() ? (f.lyrics.dataset.source || s.lyricsSource || "zelf ingevuld") : "",
+        album: meta.album, year: meta.year, artwork: meta.artwork, durationMs: meta.durationMs
       };
       if (!s.id) data.created = Date.now(), data.sections = {};
       await store.saveSong(id, data);
@@ -2377,7 +2614,10 @@ function songForm(song) {
   const close = () => { if (added.length && !confirm("Nieuwe bestanden zijn nog niet opgeslagen. Toch sluiten?")) return; ov.remove(); };
   const ov = overlay(song ? "Bewerken" : "Nieuw",
     el("div", { class: "seg" }, segL, segO),
-    el("div", { class: "grid2" }, el("label", { class: "field" }, lblArtist, f.artist), field("Titel", f.title)),
+    el("div", { class: "grid2" }, el("label", { class: "field" }, lblArtist, f.artist), el("label", { class: "field" }, "Titel", f.title)),
+    el("div", { class: "row", style: "margin:-4px 0 8px" }, albumsBtn,
+      el("a", { class: "btn small", target: "_blank", rel: "noopener", onclick: e => { e.currentTarget.href = ugSearch(f.artist.value, f.title.value); } , href: "#" }, "🔎 Tab zoeken op UG ↗")),
+    albumsBox, foundCard,
     el("div", { class: "grid3" }, field("Stemming", f.tuning), field("Capo", f.capo), field("Tempo (bpm)", f.bpm)),
     el("label", { class: "field" }, "Blad van de leraar (PDF of foto)", flist,
       el("button", { class: "small", type: "button", onclick: e => { e.preventDefault(); picker.click(); } }, "+ PDF of foto"), picker,
