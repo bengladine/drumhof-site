@@ -12,7 +12,7 @@
 - Messages: a message with `solved: true` closes that conversation round (students may set only that field). In "Bekijk" the teacher can reply inside the student page (Firebase Auth sign-in is shared on drumhof.com).
 - Until Firebase is connected (`firebase-config.js` is `null`), student pages read the old files at bengladine.github.io/drumhomework.
 - Old links (`bengladine.github.io/drumhomework/?s=…`) redirect here and take the student's ticks/streak along.
-- Grooves play in the Drumsheet embed on drumsheet.app (`PLAYER` in `index.html`). A groove with more bars gets "Maat: alle 1 2 3 …" buttons to play/loop one bar. Tapping the notation would load the full editor inside the small player; the page sends it straight back to the player.
+- Grooves play in the Drumsheet embed on drumsheet.app (`PLAYER` in `index.html`). Grooves load with &Select=1: the player shows bar numbers and you tap bars in the notes to play/loop only those (tap 1 then 3 = bars 1-3, tap 5 = only 5); the page shows "▶ Alleen maat 1-3 / ✕ Alle maten" (messages drumsheet-bars / drumsheet-play, code in Drumsheet js/barSelect.js). If the notes ever load the full editor inside the small player, the page sends it straight back. On localhost the player comes from a local Drumsheet on port 8000.
 - Video: `video` on an exercise (one YouTube link or a list), set in the homework form, plays inside the student page (youtube-nocookie embed). A "Let op" line that is only a YouTube link is shown as a video too.
 
 ## One-time Firebase setup (Ben, ~10 min)

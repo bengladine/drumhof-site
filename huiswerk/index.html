@@ -64,9 +64,9 @@
   .groove-frame { width: 100%; height: 175px; border: 0; display: block; }
   .ext { display: inline-block; margin-top: 6px; color: var(--muted); font-size: .9rem; }
   .bars { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 4px 0 8px; font-size: .9rem; color: var(--muted); }
-  .bar-btn { min-width: 38px; padding: 6px 10px; border-radius: 10px; border: 2px solid var(--line); background: #fff;
+  .bar-btn { padding: 6px 10px; border-radius: 10px; border: 2px solid var(--line); background: #fff;
              font: inherit; font-weight: 700; color: var(--ink); cursor: pointer; }
-  .bar-btn.active { border-color: var(--ink); background: var(--ink); color: #fff; }
+  .bars-now { color: var(--ink); }
   .video + .video { margin-top: 14px; }
   .video-frame { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 10px; background: #000; }
   .now-playing { font-size: .9rem; color: var(--muted); margin: 0 0 8px; }
@@ -177,7 +177,8 @@ import * as Push from "./push.js";
 // Old home of the homework (GitHub Pages): fallback data for students not in the database yet.
 const OLD = "https://bengladine.github.io/drumhomework/";
 // Groove player (Ben's Drumsheet embed). One place to change if the player moves.
-const PLAYER = "https://drumsheet.app/GrooveEmbed.html";
+// On localhost: a local Drumsheet on port 8000, like the teacher page.
+const PLAYER = (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? "http://localhost:8000/" : "https://drumsheet.app/") + "GrooveEmbed.html";
 const FB = "https://www.gstatic.com/firebasejs/10.14.1/";
 
 (async function () {
@@ -380,11 +381,13 @@ const FB = "https://www.gstatic.com/firebasejs/10.14.1/";
 
   // ---------- Groove Scribe ----------
   // Turn a normal Groove Scribe link into the compact embed at a given tempo.
-  function grooveEmbed(url, bpm) {
+  // Select=1: the player shows bar numbers and you tap bars to play only those (Play=2-4 = chosen bars)
+  function grooveEmbed(url, bpm, sel) {
     const q = url.split("?")[1] || "";
     let query = /(^|&)Tempo=\d+/.test(q)
       ? q.replace(/((?:^|&)Tempo=)\d+/, "$1" + bpm)
       : q + "&Tempo=" + bpm;
+    query += "&Select=1" + (sel ? "&Play=" + sel.from + "-" + sel.to : "");
     // every groove plays in Ben's own player (Drumsheet, copy in editor/). Old Groove Scribe links
     // (mikeslessons.com) use the same link format, so they play there too.
     return PLAYER + "?" + query;
@@ -438,33 +441,35 @@ const FB = "https://www.gstatic.com/firebasejs/10.14.1/";
   }
   function reloadFrame(f) { f._expect = (f._expect || 0) + 1; f.src = f.src; }
 
-  // One or more bars (maten) of a groove link as their own link, so a student can loop just that bar.
-  // Notes per instrument are "|bar1|bar2|…|", per-bar meters in Meters, per-bar grid in Grid.
+  // Bars in a groove link; choosing bars happens inside the player (tap the notes), the page only shows it.
   function measureCount(url) { return Math.max(1, +((url.match(/[?&]Measures=(\d+)/) || [])[1]) || 1); }
-  function pickMeasures(url, ks) { // ks = 1-based bar numbers, in order
-    const q = url.indexOf("?");
-    if (q < 0) return url;
-    const parts = url.slice(q + 1).split("&").filter(Boolean).map(p => { const i = p.indexOf("="); return i < 0 ? [p, ""] : [p.slice(0, i), p.slice(i + 1)]; });
-    const timeSig = decodeURIComponent((parts.find(([k]) => k === "TimeSig") || [, "4/4"])[1]);
-    const out = [];
-    for (const [key, val] of parts) {
-      if (key === "Measures") { out.push([key, String(ks.length)]); continue; }
-      if (key === "Meters") {
-        const all = decodeURIComponent(val).split(/[,|]/);
-        const m = ks.map(k => all[k - 1] || timeSig);
-        if (m.some(x => x !== timeSig)) out.push([key, m.join(",")]);
-        continue;
-      }
-      if (key === "Grid") { const all = val.split(","); if (ks.every(k => all[k - 1])) out.push([key, ks.map(k => all[k - 1]).join(",")]); continue; }
-      if (/^(H|S|K|T[1-4]|Stickings)$/.test(key)) {
-        const bars = decodeURIComponent(val).split("|");
-        out.push([key, "|" + ks.map(k => bars[k] || "").join("|") + "|"]);
-        continue;
-      }
-      out.push([key, val]);
-    }
-    return url.slice(0, q) + "?" + out.map(([a, b]) => a + "=" + b).join("&");
+  const PLAYER_ORIGIN = new URL(PLAYER).origin;
+  // the line under a groove: a hint, or "▶ Alleen maat 1–3  ✕ Alle maten"
+  function barsLine(key, frame) {
+    const line = el("div", { class: "bars" });
+    const show = () => {
+      const sel = barPick[key];
+      line.textContent = "";
+      if (!sel) { line.append(el("span", null, T("barHint"))); return; }
+      line.append(el("strong", { class: "bars-now" }, T("barsNow")(sel.from, sel.to)),
+        el("button", { class: "bar-btn", onclick: () => {
+          delete barPick[key]; show();
+          if (frame.contentWindow) frame.contentWindow.postMessage({ type: "drumsheet-play", from: null }, PLAYER_ORIGIN);
+        } }, T("allBars")));
+    };
+    frame._showBars = show;
+    show();
+    return line;
   }
+  // the player says which bars were tapped
+  window.addEventListener("message", e => {
+    if (e.origin !== PLAYER_ORIGIN || !e.data || e.data.type !== "drumsheet-bars") return;
+    const f = [...document.querySelectorAll("iframe.groove-frame")].find(x => x.contentWindow === e.source);
+    if (!f || !f.dataset.key) return;
+    if (e.data.from) barPick[f.dataset.key] = { from: e.data.from, to: e.data.to || e.data.from };
+    else delete barPick[f.dataset.key];
+    document.querySelectorAll("iframe.groove-frame").forEach(x => { if (x.dataset.key === f.dataset.key && x._showBars) x._showBars(); });
+  });
 
   // YouTube link → video id (+ start second), for an embed inside the page
   function ytInfo(url) {
@@ -476,13 +481,14 @@ const FB = "https://www.gstatic.com/firebasejs/10.14.1/";
   }
 
   // Full-screen view of one groove (bigger notation, esp. with the phone sideways)
-  function openLarge(g, bpm) {
+  function openLarge(g, bpm, key) {
     const ov = el("div", { class: "overlay" },
       el("div", { class: "overlay-bar" },
         el("span", { class: "hint" }, T("rotate")),
-        el("button", { onclick: () => ov.remove() }, T("close"))),
-      grooveFrame({ class: "groove-frame", title: g.label || "Groove",
-        "data-lines": g.lines || grooveLines(g.url), src: grooveEmbed(g.url, bpm) }));
+        // back on the page, its player gets the bars chosen here
+        el("button", { onclick: () => { ov.remove(); render(); } }, T("close"))),
+      grooveFrame({ class: "groove-frame", title: g.label || "Groove", "data-key": key,
+        "data-lines": g.lines || grooveLines(g.url), src: grooveEmbed(g.url, bpm, barPick[key]) }));
     document.body.append(ov);
     sizeFrames();
   }
@@ -510,7 +516,7 @@ const FB = "https://www.gstatic.com/firebasejs/10.14.1/";
           tempoNow: b => "Tempo nu: " + b + " bpm — druk op ▶ in de noten", focus: "Let op", always: "📌 Altijd op letten",
           bestNow: "Lukt al op", bestByTeacher: "door je leraar", bestByYou: "door jou",
           zoom: "🔍 Groter bekijken", close: "✕ Sluiten", rotate: "Tip: draai je gsm",
-          bar: "Maat", allBars: "alle", video: "🎬 Video", openYT: "Open op YouTube ↗",
+          barHint: "Tik op een maat om alleen die te spelen, en nog een maat voor een stuk (bv. 1–3).", barsNow: (a, b) => "▶ Alleen maat " + (a === b ? a : a + "–" + b), allBars: "✕ Alle maten", video: "🎬 Video", openYT: "Open op YouTube ↗",
           ask: "💬 Vraag of opmerking voor je leraar", askPh: "Bv. de fill in maat 4 lukt nog niet…",
           send: "Versturen", cancel: "Annuleren", you: "Jij", teacher: "Leraar", isNew: "nieuw",
           sent: "Verstuurd ✓ Je leraar ziet het.", sendFail: "Versturen lukte niet. Probeer later opnieuw.",
@@ -534,7 +540,7 @@ const FB = "https://www.gstatic.com/firebasejs/10.14.1/";
           tempoNow: b => "Tempo now: " + b + " bpm — press ▶ in the notation", focus: "Focus on", always: "📌 Always keep in mind",
           bestNow: "Works at", bestByTeacher: "by your teacher", bestByYou: "by you",
           zoom: "🔍 View larger", close: "✕ Close", rotate: "Tip: turn your phone sideways",
-          bar: "Bar", allBars: "all", video: "🎬 Video", openYT: "Open on YouTube ↗",
+          barHint: "Tap a bar to play only that bar, and another bar for a stretch (e.g. 1–3).", barsNow: (a, b) => "▶ Only bar " + (a === b ? a : a + "–" + b), allBars: "✕ All bars", video: "🎬 Video", openYT: "Open on YouTube ↗",
           ask: "💬 Question or note for your teacher", askPh: "E.g. the fill in bar 4 doesn't work yet…",
           send: "Send", cancel: "Cancel", you: "You", teacher: "Teacher", isNew: "new",
           sent: "Sent ✓ Your teacher will see it.", sendFail: "Couldn't send. Please try again later.",
@@ -555,7 +561,7 @@ const FB = "https://www.gstatic.com/firebasejs/10.14.1/";
   // ---------- render ----------
   let data = null;
   const playing = {}; // assignment id -> bpm currently loaded
-  const barPick = {}; // "<assignment id>:<groove nr>" -> bar shown on its own (0 = all bars)
+  const barPick = {}; // "<assignment id>:<groove nr>" -> { from, to } bars tapped in the player (none = all)
 
   function render() {
     renderPage();
@@ -711,21 +717,18 @@ const FB = "https://www.gstatic.com/firebasejs/10.14.1/";
       const card = el("section", { class: "card" }, el("p", { class: "label" }, T("listen")));
       if (grooves.length) {
         card.append(el("p", { class: "now-playing" }, T("tempoNow")(bpm)));
-        grooves.forEach((g0, gi) => {
-          // "Maat: alle 1 2 3 4": play (and loop) just one bar of a longer groove
-          const n = measureCount(g0.url), key = id + ":" + gi, pick = barPick[key] || 0;
-          const g = pick ? { label: g0.label, url: pickMeasures(g0.url, [pick]) } : g0;
+        grooves.forEach((g, gi) => {
+          const key = id + ":" + gi;
           if (g.label) card.append(el("p", { class: "title", style: "margin-top:10px" }, g.label));
-          if (n > 1) card.append(el("div", { class: "bars" }, el("span", null, T("bar") + ":"),
-            [0, ...Array.from({ length: n }, (_, k) => k + 1)].map(k =>
-              el("button", { class: "bar-btn" + (k === pick ? " active" : ""),
-                onclick: () => { barPick[key] = k; render(); } }, k ? String(k) : T("allBars")))));
-          card.append(grooveFrame({
-            class: "groove-frame", loading: "lazy", title: g.label || "Groove",
-            "data-lines": pick ? 1 : g.lines || grooveLines(g.url),
-            src: grooveEmbed(g.url, bpm)
-          }));
-          card.append(el("button", { class: "zoom-btn", onclick: () => openLarge(g, bpm) }, T("zoom")));
+          const frame = grooveFrame({
+            class: "groove-frame", loading: "lazy", title: g.label || "Groove", "data-key": key,
+            "data-lines": g.lines || grooveLines(g.url),
+            src: grooveEmbed(g.url, bpm, barPick[key])
+          });
+          // longer grooves: tap bars in the notes to play only those (1–3, or just 5)
+          if (measureCount(g.url) > 1) card.append(barsLine(key, frame));
+          card.append(frame);
+          card.append(el("button", { class: "zoom-btn", onclick: () => openLarge(g, bpm, key) }, T("zoom")));
           card.append(el("a", { class: "ext", href: "https://drumsheet.app/?" + (g.url.split("?")[1] || ""), target: "_blank", rel: "noopener" }, "Open in Drumsheet ↗"));
         });
       }
