@@ -106,7 +106,9 @@
   .inbox-item:hover { background: var(--bg); }
   .tabbar { position: sticky; top: 0; z-index: 5; display: flex; gap: 4px; overflow-x: auto;
             background: var(--ink); padding: 6px 8px 0; }
-  .tabbar[hidden], .frames[hidden], iframe[hidden], main[hidden] { display: none; }
+  /* .frames iframe below sets display:block, which would beat a plain iframe[hidden] and keep a
+     student tab visible on top of the Drumsheet tab, hence the extra .frames iframe[hidden] */
+  .tabbar[hidden], .frames[hidden], iframe[hidden], .frames iframe[hidden], main[hidden] { display: none; }
   .tab { display: inline-flex; align-items: center; flex: 0 0 auto; border-radius: 10px 10px 0 0;
          background: #3a3a37; color: #f6f4ef; border: 0; font: inherit; font-weight: 700; padding: 8px 14px; cursor: pointer; }
   span.tab { padding: 0; }
@@ -1309,10 +1311,12 @@ function homeworkForm(s, existing) {
       goal: el("input", { value: ex.goal || "", placeholder: "Leeg = automatisch (vlot op het hoogste tempo)" }),
       tempos: el("input", { value: (ex.tempos || []).join(" "), placeholder: "bv. 60 70 80 — leeg = uit de link" }),
       focus: el("textarea", { placeholder: "Waar moeten ze op letten? Eén punt per regel" }),
+      video: el("textarea", { rows: "1", placeholder: "Plak een YouTube-link (één per regel als het er meer zijn)" }),
       pdf: ex.pdf || null
     };
     f.links.value = grooves.map(g => g.url).join("\n");
     f.focus.value = [].concat(ex.focus || []).join("\n");
+    f.video.value = [].concat(ex.video || []).join("\n");
     let temposTouched = !!f.tempos.value;
     f.tempos.addEventListener("input", () => { temposTouched = !!f.tempos.value; });
     f.links.addEventListener("input", () => {
@@ -1325,6 +1329,7 @@ function homeworkForm(s, existing) {
         el("div", null, el("label", null, "Titel"), f.title)),
       el("label", null, "Drumsheet-link"), f.links,
       el("label", null, "Let op / notities"), f.focus,
+      el("label", null, "YouTube-video ", el("span", { class: "muted" }, "(optioneel, de leerling kijkt hem in de app)")), f.video,
       el("div", { class: "grid2" },
         el("div", null, el("label", null, "Doel ", el("span", { class: "muted" }, "(optioneel)")), f.goal),
         el("div", null, el("label", null, "Tempo-stappen (bpm)"), f.tempos)),
@@ -1377,9 +1382,11 @@ function homeworkForm(s, existing) {
       };
       if (f.type.value.trim()) ex.type = f.type.value.trim();
       if (f.pdf) ex.pdf = f.pdf;
-      return { ex, empty: !urls.length && !ex.focus.length && !f.title.value.trim() && !f.goal.value.trim() };
+      const vids = lines(f.video.value);
+      if (vids.length) ex.video = vids.length > 1 ? vids : vids[0];
+      return { ex, empty: !urls.length && !vids.length && !ex.focus.length && !f.title.value.trim() && !f.goal.value.trim() };
     }).filter(x => !x.empty).map(x => x.ex);
-    if (!exs.length) { err.textContent = "Vul minstens één oefening in (link, titel of notities)."; return; }
+    if (!exs.length) { err.textContent = "Vul minstens één oefening in (link, video, titel of notities)."; return; }
 
     // one homework per lesson date; a second one on the same day gets -2, -3, …
     let id = d;
