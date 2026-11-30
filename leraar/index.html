@@ -91,6 +91,13 @@
           background: #fff; padding: 4px 6px; margin-bottom: 4px; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,.06);
           overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .wles.past { opacity: .55; }
+  .wles-row { display: flex; gap: 2px; align-items: stretch; }
+  .wles-row .wles { flex: 1; min-width: 0; }
+  .wles-del { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 4px; margin-bottom: 4px;
+              border-radius: 8px; font-size: .85rem; line-height: 1; }
+  .wles-del:hover { background: #fde2e2; color: #c0392b; }
+  .les-del { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: .8rem; text-decoration: underline; padding: 0 4px; }
+  .les-del:hover { color: #c0392b; }
   .inbox { position: relative; }
   .inbox-btn { position: relative; border: 2px solid var(--line); background: #fff; border-radius: 99px; padding: 3px 10px;
                line-height: 0; color: var(--ink); display: inline-flex; align-items: center; }
@@ -623,9 +630,11 @@ function calendarCard() {
       el("div", { class: "wday-head" }, dayLabel(d)),
       evs.map(e => {
         const s = students.find(x => x.id === e.sid);
-        return el("button", { class: "wles" + (e.end < new Date() ? " past" : ""),
-          title: e.title, onclick: () => s ? focusStudent(s.id) : window.open(e.link, "_blank") },
-          el("b", null, hm(e.start)), " ", s ? (s.name || s.id) : e.title);
+        return el("div", { class: "wles-row" },
+          el("button", { class: "wles" + (e.end < new Date() ? " past" : ""),
+            title: e.title, onclick: () => s ? focusStudent(s.id) : window.open(e.link, "_blank") },
+            el("b", null, hm(e.start)), " ", s ? (s.name || s.id) : e.title),
+          el("button", { class: "wles-del", title: "Les verwijderen (bv. afgezegd)", onclick: () => deleteLesson(e) }, "✕"));
       })));
   }
   const n = lessons().filter(e => e.start >= wk && e.start < end).length;
@@ -732,8 +741,29 @@ function nextLessonLine(s) {
   if (!calOK() || !calEvents) return null;
   const e = nextLesson(s);
   return el("div", { class: "small", style: "font-weight:400;margin-top:2px" },
-    e ? ["📅 Volgende les: ", el("strong", null, dayLabel(e.start) + " " + hm(e.start))]
+    e ? ["📅 Volgende les: ", el("strong", null, dayLabel(e.start) + " " + hm(e.start)),
+        el("button", { class: "les-del", title: "Deze les uit je agenda verwijderen",
+          onclick: ev => { ev.stopPropagation(); deleteLesson(e); } }, "afzeggen")]
       : el("span", { class: "muted" }, "📅 Geen volgende les gepland"));
+}
+
+// Remove one lesson from Google Calendar (e.g. the student cancelled).
+// For a repeating lesson only this one occurrence is removed; the rest of the series stays.
+async function deleteLesson(e) {
+  if (!calOK()) { connectCalendar(); return; }
+  const s = students.find(x => x.id === e.sid);
+  const who = s ? (s.name || s.id) : e.title;
+  if (!confirm("Les van " + who + " op " + dayLabel(e.start) + " " + hm(e.start) + " uit je Google Agenda verwijderen?")) return;
+  try {
+    await calFetch(CAL_API + "/" + encodeURIComponent(e.id), { method: "DELETE" });
+    calEvents = calEvents.filter(x => x.id !== e.id);
+    toast("✓ Les verwijderd uit je agenda");
+  } catch (err) {
+    if (err.message === "expired") alert("De agenda-verbinding is verlopen. Druk op 'Agenda verbinden' en probeer opnieuw.");
+    else if (/410|deleted/i.test(err.message)) { calEvents = calEvents.filter(x => x.id !== e.id); toast("Les was al verwijderd"); }
+    else alert("Verwijderen lukte niet: " + err.message);
+  }
+  mainScreen();
 }
 
 // Plan a lesson: adds "<Name> 🥁" to your Google Calendar
