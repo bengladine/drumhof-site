@@ -36,6 +36,39 @@ Goed om te weten:
 - GitHub zet geplande taken stil als er **60 dagen niets** in de repo veranderd is; dan krijg je een mail met een knop om ze weer aan te zetten.
 - Een leerling zet het uit met dezelfde keuzelijst ("Herinnering: uit").
 
+## 5. Elke 15 minuten laten lopen via cron-job.org
+GitHub voert de geplande taak in de praktijk maar **om de ~8 uur** uit (niet elke 15 min). Daardoor vallen herinneringen weg
+(ze worden alleen verstuurd tot 3 uur na het gekozen uur). cron-job.org start de taak daarom elke 15 minuten;
+de GitHub-planning blijft als reserve. Dubbel versturen kan niet: elke gsm onthoudt op welke dag hij al een herinnering kreeg.
+
+**a. GitHub-token maken**
+1. GitHub → je profielfoto → **Settings** → **Developer settings** → **Personal access tokens** → **Fine-grained tokens** → **Generate new token**.
+2. Name: `cron-job push`. Expiration: **No expiration** (of het langst mogelijke; zet dan een herinnering om hem te vernieuwen).
+3. Repository access: **Only select repositories** → `drumhof-site`.
+4. Permissions → Repository permissions → **Actions: Read and write** (de rest laten staan).
+5. **Generate token** → de code (begint met `github_pat_`) kopiëren. Je ziet hem maar één keer.
+
+**b. Taak in cron-job.org**
+**Create cronjob**:
+- Title: `Drumhof pushmeldingen`
+- URL: `https://api.github.com/repos/bengladine/drumhof-site/actions/workflows/push.yml/dispatches`
+- Execution schedule: **Every 15 minutes**
+- Tab **Advanced**:
+  - Request method: **POST**
+  - Headers (4 stuks):
+
+    | Key | Value |
+    |---|---|
+    | `Authorization` | `Bearer github_pat_...` (je token uit stap a) |
+    | `Accept` | `application/vnd.github+json` |
+    | `X-GitHub-Api-Version` | `2022-11-28` |
+    | `Content-Type` | `application/json` |
+  - Request body: `{"ref":"main"}`
+- **Create** → open de taak → **Test run**: antwoord **204** = werkt.
+  In GitHub → **Actions** → "Push notifications" zie je meteen een nieuwe run met als trigger *workflow_dispatch*.
+
+Fout **401** = token verkeerd of verlopen. **403/404** = token heeft geen toegang tot `drumhof-site` of mist "Actions: Read and write".
+
 ## Database-regels (stap 1)
 
 ```

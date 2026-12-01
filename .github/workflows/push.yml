@@ -1,5 +1,6 @@
 # Homework push notifications (practice reminders + message alerts), see huiswerk/PUSH-SETUP.md.
-# GitHub runs scheduled jobs roughly every 15 minutes (sometimes a bit later at busy times).
+# In practice GitHub runs the schedule only every few hours, so cron-job.org starts it every 15 minutes
+# via workflow_dispatch (see PUSH-SETUP.md step 5). The schedule stays as a backup; lastSent prevents duplicates.
 name: Push notifications
 
 on:
