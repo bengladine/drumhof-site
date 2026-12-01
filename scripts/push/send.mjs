@@ -7,6 +7,8 @@
 //    only if that day isn't ticked as practised yet. Remembers lastSent on the device doc.
 // 2. New messages since the last run (pushState/main.lastMsgCheck):
 //    from a student → teacherDevices/*; from the teacher → that student's devices.
+// 3. New homework (students/<code>/homework/<id> not seen before, pushState/main.hwSeen) → that student's devices,
+//    once the teacher stopped editing it for HW_SETTLE minutes. A student seen for the first time is only recorded.
 // Dead subscriptions (404/410) are removed.
 import fs from "node:fs";
 import admin from "firebase-admin";
@@ -14,6 +16,8 @@ import webpush from "web-push";
 
 const SITE = "https://drumhof.com/huiswerk/";
 const DEFAULT_TZ = "Europe/Brussels";
+const HW_SETTLE = 10 * 60000;          // wait until the homework wasn't changed for 10 min (teacher may still be adding exercises)
+const HW_MAX_AGE = 3 * 24 * 3600000;   // older new homework (e.g. after an outage) is recorded without a notification
 
 const sa = process.env.FIREBASE_SERVICE_ACCOUNT;
 const vapidPrivate = process.env.VAPID_PRIVATE;
@@ -56,12 +60,12 @@ const TXT = {
   nl: {
     remTitle: "🥁 Al geoefend vandaag?",
     remBody: streak => streak > 1 ? `Je zit aan ${streak} dagen op rij. Hou je reeks vast!` : "Even 10 minuutjes? Tik hier voor je huiswerk.",
-    reply: "💬 Je leraar heeft geantwoord", rec: "🎙️ Opname"
+    reply: "💬 Je leraar heeft geantwoord", rec: "🎙️ Opname", hw: "📒 Nieuw huiswerk"
   },
   en: {
     remTitle: "🥁 Practised yet today?",
     remBody: streak => streak > 1 ? `You're on a ${streak}-day streak. Keep it going!` : "Just 10 minutes? Tap here for your homework.",
-    reply: "💬 Your teacher replied", rec: "🎙️ Recording"
+    reply: "💬 Your teacher replied", rec: "🎙️ Recording", hw: "📒 New homework"
   }
 };
 
@@ -70,6 +74,7 @@ const stateRef = db.doc("pushState/main");
 const state = (await stateRef.get()).data() || {};
 const since = state.lastMsgCheck || new Date(now.getTime() - 20 * 60000).toISOString();
 let newest = since;
+const hwSeen = state.hwSeen || {};
 
 const teacherDevs = (await db.collection("teacherDevices").get()).docs;
 const students = (await db.collection("students").get()).docs;
@@ -110,7 +115,27 @@ for (const st of students) {
       for (const d of devs) await send(d.ref, d.data(), { title: t.reply, body, url: SITE + "?s=" + code, tag: "reply" });
     }
   }
+
+  // 3. new homework
+  const hws = (await db.collection(`students/${code}/homework`).get()).docs;
+  const before = hwSeen[code] ? new Set(hwSeen[code]) : null;
+  const ids = [], fresh = [];
+  for (const h of hws) {
+    if (before && !before.has(h.id)) {
+      const upd = h.get("updated")?.toMillis?.() || 0;
+      if (now - upd < HW_SETTLE) continue; // still being edited: not recorded, picked up by a later run
+      if (now - upd < HW_MAX_AGE) fresh.push(h.data());
+    }
+    ids.push(h.id);
+  }
+  hwSeen[code] = ids;
+  if (fresh.length && devs.length) {
+    const exs = fresh.flatMap(h => (h.exercises || []).map(e => e.title).filter(Boolean));
+    const body = [fresh.map(h => h.title || h.date).filter(Boolean).join(", "), exs.join(", ")].filter(Boolean).join(": ").slice(0, 180);
+    for (const d of devs) await send(d.ref, d.data(), { title: t.hw, body, url: SITE + "?s=" + code, tag: "homework" });
+  }
 }
 
-await stateRef.set({ lastMsgCheck: newest, lastRun: now.toISOString() }, { merge: true });
+await stateRef.update({ lastMsgCheck: newest, lastRun: now.toISOString(), hwSeen }).catch(() =>
+  stateRef.set({ lastMsgCheck: newest, lastRun: now.toISOString(), hwSeen }, { merge: true }));
 console.log(`Done: ${sent} sent, ${removed} dead subscriptions removed.`);

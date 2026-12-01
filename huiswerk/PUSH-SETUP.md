@@ -1,8 +1,8 @@
 # Pushmeldingen instellen (eenmalig, ~10 min)
 
 Wat het doet:
-- **Leerlingen** kiezen op hun pagina (onder "Ik heb vandaag geoefend"): "Alleen antwoorden van je leraar", of "Antwoorden + dagelijkse herinnering" op een uur dat ze zelf kiezen.
-  Ze krijgen "🥁 Al geoefend vandaag?" **alleen op dagen dat ze nog niet aangevinkt hebben**, en een melding als jij antwoordt.
+- **Leerlingen** kiezen op hun pagina (onder "Ik heb vandaag geoefend"): "Alleen huiswerk + antwoorden van je leraar", of "Huiswerk, antwoorden + dagelijkse herinnering" op een uur dat ze zelf kiezen.
+  Ze krijgen "🥁 Al geoefend vandaag?" **alleen op dagen dat ze nog niet aangevinkt hebben**, een melding als jij antwoordt, en "📒 Nieuw huiswerk" als je nieuw huiswerk maakt (zodra je er 10 min niets meer aan veranderd hebt; aanpassen van bestaand huiswerk geeft geen melding).
 - **Jij** zet op de leraarpagina de 🔕/🔔-knop (rechtsboven) aan en krijgt een melding bij een nieuw bericht of opname.
 - iPhone: werkt alleen als de leerling de pagina **op het beginscherm** zet (iOS 16.4+). De pagina legt dat zelf uit.
 - Verstuurd door GitHub (gratis), ongeveer elke 15 minuten. Een melding kan dus tot ~15–20 min na een bericht komen.
