@@ -46,7 +46,9 @@ const prevDay = iso => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.
 let sent = 0, removed = 0;
 async function send(ref, dev, payload) {
   try {
-    await webpush.sendNotification({ endpoint: dev.endpoint, keys: dev.keys }, JSON.stringify(payload), { TTL: 6 * 3600 });
+    await webpush.sendNotification({ endpoint: dev.endpoint, keys: dev.keys }, JSON.stringify(payload),
+      // "high": otherwise a sleeping phone (Android Doze, iOS) holds the notification until the app is opened
+      { TTL: 6 * 3600, urgency: "high" });
     sent++;
     return true;
   } catch (e) {
