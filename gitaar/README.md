@@ -1,3 +1,8 @@
+**Moved (2026-12-01): the guitar app is now Practime, https://practime.app (repo bengladine/practice-app).** The data was
+copied there (practice-app `migrate/`); the original stays in Firebase drumhof-a1836 `gitaar/` as a backup.
+`index.html` here only forwards (keeping `?invite=` and `#/…`), and `sw.js` removes the old offline worker.
+The old app's code is in the git history.
+
 # Gitaar oefenen (drumhof.com/gitaar)
 
 Guitar practice app. Not linked from the site, `noindex`. Ben's own, and shareable with people he adds (👥 Delen).
