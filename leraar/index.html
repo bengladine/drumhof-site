@@ -666,6 +666,28 @@ function inboxButton() {
 // (teacherDevices/<id> {endpoint, keys, updated}; sent by scripts/push/send.mjs every ~15 min)
 let pushOn = false;
 try { pushOn = localStorage.getItem("leraar-push") === "1"; } catch (e) {}
+Push.useWorker("/leraar/sw.js");
+// On every open: make sure the subscription still exists and is saved (a phone can drop it, and before
+// 2 Dec 2026 it was shared with the student app on the same phone). Moves an old shared one to our own worker.
+async function syncBell() {
+  if (!pushOn || !Push.pushSupported()) return;
+  try {
+    if (Notification.permission !== "granted") throw new Error("denied");
+    const sub = await Push.subscribe(); // no prompt: permission is already granted
+    const id = await Push.deviceId(sub);
+    await F.setDoc(F.doc(db, "teacherDevices", id), Object.assign(Push.subData(sub), { updated: new Date().toISOString() }));
+    const old = await navigator.serviceWorker.getRegistration(Push.DEFAULT_SCOPE);
+    const oldSub = old && old.scope === Push.DEFAULT_SCOPE ? await old.pushManager.getSubscription() : null;
+    if (oldSub && oldSub.endpoint !== sub.endpoint) // the student app may still use it: only forget it here
+      await F.deleteDoc(F.doc(db, "teacherDevices", await Push.deviceId(oldSub))).catch(() => {});
+  } catch (e) {
+    console.warn("notifications", e);
+    pushOn = false;
+    try { localStorage.setItem("leraar-push", "0"); } catch (_) {}
+    toast("🔕 Meldingen stonden uit op dit toestel. Tik op de bel om ze weer aan te zetten.");
+    mainScreen();
+  }
+}
 function bellButton() {
   if (!Push.pushSupported()) return null;
   return el("button", { class: "inbox-btn" + (pushOn ? " bell-on" : ""),
@@ -1695,7 +1717,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("mess
   A.onAuthStateChanged(auth, async u => {
     user = u;
     if (!u) return signInScreen();
-    try { await reload(); if (calOK()) loadCalendar(); }
+    try { await reload(); if (calOK()) loadCalendar(); syncBell(); }
     catch (e) {
       if (e.code === "permission-denied") rulesScreen();
       else screen(el("p", { class: "error" }, "Fout bij laden: " + e.message));

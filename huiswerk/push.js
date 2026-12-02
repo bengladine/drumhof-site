@@ -16,10 +16,16 @@ const keyBytes = b64 => {
   return Uint8Array.from(s, c => c.charCodeAt(0));
 };
 
-// Always the worker next to this file (/huiswerk/sw.js), also when used from the teacher page (/leraar/),
-// so existing subscriptions keep working
-const SW_URL = new URL("sw.js", import.meta.url).href;
-const SW_SCOPE = new URL("./", import.meta.url).href;
+// Default: the worker next to this file (/huiswerk/sw.js)
+let SW_URL = new URL("sw.js", import.meta.url).href;
+let SW_SCOPE = new URL("./", import.meta.url).href;
+export const DEFAULT_SCOPE = SW_SCOPE;
+// The teacher page uses its own worker (/leraar/sw.js) so its subscription is separate from the student
+// app's: turning student reminders off on the same phone must not switch off the teacher's notifications.
+export function useWorker(url) {
+  SW_URL = new URL(url, location.href).href;
+  SW_SCOPE = new URL("./", SW_URL).href;
+}
 
 async function registration() {
   const reg = await navigator.serviceWorker.register(SW_URL, { scope: SW_SCOPE });
