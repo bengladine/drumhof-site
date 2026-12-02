@@ -154,6 +154,14 @@
   .rem-row .rem-hint { margin: 0; flex-basis: 100%; }
   .install-btn { font: inherit; font-weight: 700; font-size: .95rem; background: var(--ink); color: #fff; border: 0;
                  border-radius: 10px; padding: 9px 14px; cursor: pointer; }
+  /* iPhone: how to put the page on the home screen (iOS has no install button) */
+  .ios-install { position: relative; border: 2px solid var(--line); }
+  .ios-install h2 { font-size: 1.05rem; margin: 0 30px 4px 0; }
+  .ios-install p { margin: 0 0 8px; color: var(--muted); font-size: .95rem; }
+  .ios-install ol { margin: 0; padding-left: 22px; line-height: 1.55; }
+  .ios-install li { margin-bottom: 4px; }
+  .ios-install .x { position: absolute; top: 10px; right: 10px; font: inherit; font-size: 1.1rem; line-height: 1;
+                    background: none; border: 0; color: var(--muted); padding: 6px; cursor: pointer; }
   .rem-at { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
   .rem-time { font: inherit; font-size: .95rem; padding: 7px 8px; border: 2px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); }
   .msg-old { margin-bottom: 8px; }
@@ -327,13 +335,32 @@ const FB = "https://www.gstatic.com/firebasejs/10.14.1/";
     });
     return b;
   }
+  // iPhone/iPad: no install button exists there, so explain "Zet op beginscherm" in a card at the top.
+  // Hidden once the page runs from the home screen, or after the ✕ (remembered on this device).
+  const IOS_HIDE_KEY = "drumhw-ios-install-hidden";
+  let iosHidden = false;
+  try { iosHidden = localStorage.getItem(IOS_HIDE_KEY) === "1"; } catch (e) {}
+  const showIosInstall = () => !VIEW && Push.isIOS && !Push.isStandalone && !iosHidden;
+  function iosInstallCard() {
+    if (!showIosInstall()) return null;
+    return el("section", { class: "card ios-install" },
+      el("button", { class: "x", "aria-label": T("close"), onclick: () => {
+        iosHidden = true;
+        try { localStorage.setItem(IOS_HIDE_KEY, "1"); } catch (e) {}
+        render();
+      } }, "✕"),
+      el("h2", null, T("iosTitle")),
+      el("p", null, T("iosWhy")),
+      el("ol", null, T("iosSteps").map(s => el("li", null, s))));
+  }
   const hhmm = r => String(r.hour).padStart(2, "0") + ":" + String(r.minute || 0).padStart(2, "0");
   // Set to a list of codes (e.g. ["ben"]) to show the notification option only on those pages while testing.
   const PUSH_ONLY_FOR = null;
   function reminderRow() {
     if (VIEW) return null;
     if (PUSH_ONLY_FOR && !PUSH_ONLY_FOR.includes(code)) return null;
-    if (!Push.pushSupported()) return Push.needsHomeScreen() ? el("p", { class: "rem-hint" }, T("remHome")) : installButton();
+    // (on an iPhone the install card at the top already says this; the short hint only once it's closed)
+    if (!Push.pushSupported()) return Push.needsHomeScreen() && !showIosInstall() ? el("p", { class: "rem-hint" }, T("remHome")) : installButton();
     const mode = el("select", { class: "rem-select", "aria-label": T("remOff") },
       el("option", { value: "off" }, T("remOff")),
       el("option", { value: "replies" }, T("remReplies")),
@@ -515,6 +542,10 @@ const FB = "https://www.gstatic.com/firebasejs/10.14.1/";
           tempoNow: b => "Tempo nu: " + b + " bpm — druk op ▶ in de noten", focus: "Let op", always: "📌 Altijd op letten",
           bestNow: "Lukt al op", bestByTeacher: "door je leraar", bestByYou: "door jou",
           zoom: "🔍 Groter bekijken", close: "✕ Sluiten", rotate: "Tip: draai je gsm",
+          iosTitle: "📲 Zet de app op je iPhone", iosWhy: "Dan open je je huiswerk met één tik, en krijg je herinneringen.",
+          iosSteps: ["Tik op de deelknop (vierkantje met pijl ↑). Zie je die niet? Tik eerst op •••.",
+            "Scroll naar \"Zet op beginscherm\".", "Laat \"Open als webapp\" aanstaan en tik op \"Voeg toe\".",
+            "Open voortaan \"Drumhuiswerk\" vanaf je beginscherm."],
           barHint: "Tik op een maat om alleen die te spelen, en nog een maat voor een stuk (bv. 1–3).", barsNow: (a, b) => "▶ Alleen maat " + (a === b ? a : a + "–" + b), allBars: "✕ Alle maten", video: "🎬 Video", openYT: "Open op YouTube ↗",
           ask: "💬 Vraag of opmerking voor je leraar", askPh: "Bv. de fill in maat 4 lukt nog niet…",
           send: "Versturen", cancel: "Annuleren", you: "Jij", teacher: "Leraar", isNew: "nieuw",
@@ -539,6 +570,10 @@ const FB = "https://www.gstatic.com/firebasejs/10.14.1/";
           tempoNow: b => "Tempo now: " + b + " bpm — press ▶ in the notation", focus: "Focus on", always: "📌 Always keep in mind",
           bestNow: "Works at", bestByTeacher: "by your teacher", bestByYou: "by you",
           zoom: "🔍 View larger", close: "✕ Close", rotate: "Tip: turn your phone sideways",
+          iosTitle: "📲 Put the app on your iPhone", iosWhy: "Then your homework is one tap away, and you get reminders.",
+          iosSteps: ["Tap the Share button (square with an arrow ↑). Don't see it? Tap ••• first.",
+            "Scroll to \"Add to Home Screen\".", "Leave \"Open as Web App\" on and tap \"Add\".",
+            "From now on, open \"Drumhuiswerk\" from your home screen."],
           barHint: "Tap a bar to play only that bar, and another bar for a stretch (e.g. 1–3).", barsNow: (a, b) => "▶ Only bar " + (a === b ? a : a + "–" + b), allBars: "✕ All bars", video: "🎬 Video", openYT: "Open on YouTube ↗",
           ask: "💬 Question or note for your teacher", askPh: "E.g. the fill in bar 4 doesn't work yet…",
           send: "Send", cancel: "Cancel", you: "You", teacher: "Teacher", isNew: "new",
@@ -573,6 +608,7 @@ const FB = "https://www.gstatic.com/firebasejs/10.14.1/";
     if (newReplies()) app.append(el("div", { class: "reply-banner" }, T("replied")));
     app.append(el("h1", null, T("hi") + " " + (data.name || "") + " 👋"));
     app.append(el("p", { class: "sub" }, T("intro")));
+    const ios = iosInstallCard(); if (ios) app.append(ios);
     app.append(streakCard());
     // fixed points the teacher wants every week ("📌 Altijd op letten", set on the teacher page)
     const always = [].concat(data.always || []).filter(Boolean);
