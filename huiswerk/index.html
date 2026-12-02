@@ -412,19 +412,18 @@ const FB = "https://www.gstatic.com/firebasejs/10.14.1/";
   }
   window.addEventListener("resize", sizeFrames);
 
-  // Only one groove plays at a time. The player is on another site, so we can't pause it;
-  // instead we notice which player got the click (focus moves into its iframe) and
-  // reload the previously used one, which stops its sound.
+  // Only one groove plays at a time. The player tells us when it starts ({type: "drumsheet-play",
+  // playing: true}); then we reload the player that played before, which stops its sound.
+  // Don't take the focus away from a player: on iOS the player's sound stops as soon as its
+  // frame loses focus (unmute.js), so the notes would run on without a sound.
   let activeFrame = null;
-  window.addEventListener("blur", () => setTimeout(() => {
-    const f = document.activeElement;
-    if (!f || !f.classList || !f.classList.contains("groove-frame")) return;
-    if (activeFrame && activeFrame !== f && document.contains(activeFrame)) {
-      reloadFrame(activeFrame);
-    }
+  window.addEventListener("message", e => {
+    if (e.origin !== PLAYER_ORIGIN || !e.data || e.data.type !== "drumsheet-play" || !e.data.playing) return;
+    const f = [...document.querySelectorAll("iframe.groove-frame")].find(x => x.contentWindow === e.source);
+    if (!f) return;
+    if (activeFrame && activeFrame !== f && document.contains(activeFrame)) reloadFrame(activeFrame);
     activeFrame = f;
-    f.blur(); window.focus(); // give focus back to the page so the next player click is noticed too
-  }, 0));
+  });
   document.addEventListener("toggle", sizeFrames, true);
 
   // A groove player. In the Drumsheet embed the notation is a link to the full editor; a tap on the
