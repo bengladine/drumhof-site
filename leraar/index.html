@@ -1256,6 +1256,7 @@ function studentCard(s) {
         el("span", null, el("strong", null, h.date || dateLabel(h.id, s.lang)), " · ",
           h.title || (h.exercises ? h.exercises.map(e => e.title).join(", ") : h.goal) || ""),
         el("span", { class: "row" },
+          payChip(s, h),
           el("button", { class: "ghost", title: "Bewerken", onclick: () => homeworkForm(s, h) }, "✏️"),
           el("button", { class: "ghost", title: "Verwijderen", onclick: () => removeHomework(s, h) }, "🗑️"))))
         : el("li", { class: "muted" }, "Nog geen huiswerk.")),
@@ -1541,7 +1542,7 @@ function lessonFields(s, entry, lessonOn, mode = "hw") {
     el("div", null, el("label", null, "Duur"), dur),
     el("div", null, el("label", null, "Lesprijs (€)"), price));
   const payRow = el("div", { class: "grid2" },
-    el("div", null, el("label", null, "Vandaag betaald (€) ", fullBtn), paid),
+    el("div", null, el("label", null, (entry ? "Betaald" : "Vandaag betaald") + " (€) ", fullBtn), paid),
     el("div", null, el("label", null, "Hoe"), method));
   const inner = el("div", null, mode === "hw" ? lessonRow : null, payRow, hint);
   const sync = () => {
@@ -1594,6 +1595,49 @@ function entryForm(s, existing, kind) {
       else await F.addDoc(F.collection(db, "private", s.id, "lessen"), data);
       ov.remove(); open[s.id] = true; await reload(); toast("Opgeslagen ✓");
     } catch (e) { saveBtn.disabled = false; err.textContent = "Opslaan mislukt: " + e.message; }
+  }
+}
+
+// Payment status of the lesson logged with a homework, shown on the homework row.
+// Unpaid → tap to register the payment afterwards (updates that lesson line, saldo follows).
+function payChip(s, h) {
+  if (!ledgerOK) return null;
+  const e = s.entries.find(x => x.hw === h.id);
+  if (!e || !(num(e.price) > 0)) return null;
+  const due = num(e.price) - num(e.paid);
+  if (due <= 0.005) return el("button", { class: "ghost small", title: "Betaald" + (e.method ? " (" + e.method.toLowerCase() + ")" : "") + " · klik om te wijzigen",
+    onclick: () => entryForm(s, e) }, "✓ betaald");
+  return el("button", { class: "small", title: "Betaling registreren voor deze les", onclick: () => payForm(s, e) },
+    "💶 " + (num(e.paid) ? "nog " + eur(due) : "betaald?"));
+}
+
+function payForm(s, e) {
+  const due = num(e.price) - num(e.paid);
+  const amount = el("input", { inputmode: "decimal", value: String(Math.round(due * 100) / 100).replace(".", ",") });
+  const method = el("select", null, METHODS.map(m => el("option", { value: m }, m)));
+  method.value = e.method || "Cash";
+  const err = el("p", { class: "error" });
+  const saveBtn = el("button", { class: "primary", onclick: save }, "Betaald ✓");
+  const ov = el("div", { class: "overlay" }, el("div", { class: "sheet" },
+    el("h2", null, "Betaling – " + (s.name || s.id)),
+    el("p", { class: "small muted" }, "Les van " + dateLabel(e.date, "nl") + " · " + eur(num(e.price)) +
+      (num(e.paid) ? " · al betaald " + eur(num(e.paid)) : "")),
+    el("div", { class: "grid2" },
+      el("div", null, el("label", null, "Bedrag (€)"), amount),
+      el("div", null, el("label", null, "Hoe"), method)),
+    err,
+    el("div", { class: "row", style: "margin-top:12px" }, saveBtn, el("button", { onclick: () => ov.remove() }, "Annuleren"))));
+  document.body.append(ov);
+  amount.focus();
+  async function save() {
+    const add = num(amount.value);
+    if (!(add > 0)) { err.textContent = "Vul een bedrag in."; return; }
+    saveBtn.disabled = true;
+    try {
+      await F.updateDoc(F.doc(db, "private", s.id, "lessen", e.id),
+        { paid: num(e.paid) + add, method: method.value, paidOn: todayISO(), updated: F.serverTimestamp() });
+      ov.remove(); open[s.id] = true; await reload(); toast("💶 Betaling opgeslagen ✓");
+    } catch (x) { saveBtn.disabled = false; err.textContent = "Opslaan mislukt: " + x.message; }
   }
 }
 
