@@ -702,9 +702,10 @@ async function toggleBell() {
       pushOn = false; toast("Meldingen uit op dit toestel");
     } else {
       const sub = await Push.subscribe();
+      // test: true → the server sends one test notification on its next run (within ~15 min)
       await F.setDoc(F.doc(db, "teacherDevices", await Push.deviceId(sub)),
-        Object.assign(Push.subData(sub), { updated: new Date().toISOString() }));
-      pushOn = true; toast("🔔 Meldingen aan: je krijgt een melding bij nieuwe berichten");
+        Object.assign(Push.subData(sub), { updated: new Date().toISOString(), test: true }));
+      pushOn = true; toast("🔔 Meldingen aan. Binnen 15 minuten krijg je een testmelding.");
     }
     try { localStorage.setItem("leraar-push", pushOn ? "1" : "0"); } catch (e) {}
   } catch (e) {

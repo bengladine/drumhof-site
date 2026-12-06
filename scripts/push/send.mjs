@@ -79,6 +79,12 @@ let newest = since;
 const hwSeen = state.hwSeen || {};
 
 const teacherDevs = (await db.collection("teacherDevices").get()).docs;
+// Bell just turned on in the teacher app → one test notification, so you know this device works
+for (const td of teacherDevs) if (td.get("test")) {
+  await send(td.ref, td.data(), { title: "🔔 Meldingen werken", body: "Je krijgt hier een melding als een leerling iets stuurt.", url: "https://drumhof.com/leraar/", tag: "test" });
+  await td.ref.update({ test: admin.firestore.FieldValue.delete() }).catch(() => {});
+}
+let studentMsgs = 0;
 const students = (await db.collection("students").get()).docs;
 
 for (const st of students) {
@@ -112,6 +118,7 @@ for (const st of students) {
     if (v.at > newest) newest = v.at;
     const body = (v.exTitle ? v.exTitle + ": " : "") + (v.text || (v.clip ? t.rec : ""));
     if (v.from === "student") {
+      studentMsgs++;
       for (const td of teacherDevs) await send(td.ref, td.data(), { title: "💬 " + name, body, url: "https://drumhof.com/leraar/", tag: "msg-" + code });
     } else {
       for (const d of devs) await send(d.ref, d.data(), { title: t.reply, body, url: SITE + "?s=" + code, tag: "reply" });
@@ -140,4 +147,6 @@ for (const st of students) {
 
 await stateRef.update({ lastMsgCheck: newest, lastRun: now.toISOString(), hwSeen }).catch(() =>
   stateRef.set({ lastMsgCheck: newest, lastRun: now.toISOString(), hwSeen }, { merge: true }));
+// counts only (no names): this log is public
+console.log(`Teacher devices: ${teacherDevs.length}, new student messages: ${studentMsgs}`);
 console.log(`Done: ${sent} sent, ${removed} dead subscriptions removed.`);
